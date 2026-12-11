@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 200" fill="none">
+  <!-- Heatsink Fin Array (Tower Cooler) -->
+  <rect x="25" y="15" width="110" height="135" rx="6" fill="#2b2b2b" stroke="#3d3d3d" stroke-width="2"/>
+  
+  <!-- Heatpipes (Copper pipes) -->
+  <path d="M45 15 v145 M65 15 v145 M95 15 v145 M115 15 v145" stroke="#d4af37" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- Fin Stack Horizontal Lines -->
+  <path d="M28 30 h104 M28 45 h104 M28 60 h104 M28 75 h104 M28 90 h104 M28 105 h104 M28 120 h104 M28 135 h104" stroke="#161616" stroke-width="2"/>
+
+  <!-- Centered 120mm PWM Fan with RGB Ring -->
+  <circle cx="80" cy="85" r="50" fill="#141414" stroke="#3ecf8e" stroke-width="3"/>
+  <circle cx="80" cy="85" r="44" fill="#1a1a1a"/>
+  <!-- Fan Hub & Blades -->
+  <circle cx="80" cy="85" r="18" fill="#242424" stroke="#3ecf8e" stroke-width="1.5"/>
+  <path d="M80 41 C88 55, 88 65, 80 67 M80 129 C72 115, 72 105, 80 103" stroke="#333333" stroke-width="5" stroke-linecap="round"/>
+  <path d="M36 85 C50 93, 60 93, 62 85 M124 85 C110 77, 100 77, 98 85" stroke="#333333" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- CPU Contact Base Block -->
+  <rect x="50" y="155" width="60" height="25" rx="3" fill="#b0b0b0" stroke="#d4af37" stroke-width="3"/>
+  <rect x="35" y="172" width="90" height="8" rx="2" fill="#444444"/>
+</svg>

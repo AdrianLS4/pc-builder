@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+@theme {
+  --color-phosphor-green: #3ecf8e;
+  --color-mint-pulse: #00c573;
+  --color-forest-depth: #1f4b37;
+  --color-midnight-emerald: #006239;
+  --color-snow: #fafafa;
+  --color-silver-mist: #b4b4b4;
+  --color-smoke: #898989;
+  --color-graphite: #4d4d4d;
+  --color-slate: #393939;
+  --color-charcoal: #2e2e2e;
+  --color-ash: #242424;
+  --color-obsidian: #121212;
+
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  font-family: var(--font-sans);
+  letter-spacing: -0.007em;
+  background-color: #121212;
+  color: #fafafa;
+}
+
+/* Custom scrollbars matching Supabase midnight */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #121212;
+}
+::-webkit-scrollbar-thumb {
+  background: #2e2e2e;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #393939;
+}
+
+/* Microinteracciones compartidas: entrada, pulsado y foco accesible */
+@keyframes od-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes od-pulse-ring {
+  0%   { box-shadow: 0 0 0 0 rgba(62, 207, 142, 0.35); }
+  70%  { box-shadow: 0 0 0 10px rgba(62, 207, 142, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(62, 207, 142, 0); }
+}
+
+@keyframes od-glow {
+  0%, 100% { opacity: 0.55; }
+  50%      { opacity: 1; }
+}
+
+.od-rise { animation: od-rise 360ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+.od-press {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms ease,
+    background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+.od-press:active { transform: scale(0.97); }
+
+.od-focus:focus-visible {
+  outline: 2px solid #3ecf8e;
+  outline-offset: 2px;
+}
+
+.od-pulse { animation: od-pulse-ring 2.2s ease-out infinite; }
+.od-glow { animation: od-glow 2.4s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .od-rise { animation: none; }
+  .od-press { transition: none; }
+  .od-press:active { transform: none; }
+  .od-pulse, .od-glow { animation: none; }
+}

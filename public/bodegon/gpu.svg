@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 260" fill="none">
+  <!-- GPU Heavy Aluminum/Composite Shroud -->
+  <rect x="25" y="20" width="530" height="210" rx="14" fill="#151719" stroke="#2e3438" stroke-width="4"/>
+  
+  <!-- Backplate Accent Lines -->
+  <path d="M40 40 L160 40 L180 75 L380 75 L400 40 L540 40" stroke="#3ecf8e" stroke-width="3" fill="none" opacity="0.8"/>
+
+  <!-- Triple Torx Axial Fans -->
+  <!-- Fan 1 (Left) -->
+  <g transform="translate(115, 125)">
+    <circle cx="0" cy="0" r="60" fill="#0d0e10" stroke="#252a2e" stroke-width="3"/>
+    <circle cx="0" cy="0" r="22" fill="#1b1e22" stroke="#3ecf8e" stroke-width="2"/>
+    <path d="M0 -55 C12 -35, 12 -25, 0 -22 M0 55 C-12 35, -12 25, 0 22 M-55 0 C-35 12, -25 12, -22 0 M55 0 C35 -12, 25 -12, 22 0" stroke="#282d32" stroke-width="5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Fan 2 (Center) -->
+  <g transform="translate(290, 125)">
+    <circle cx="0" cy="0" r="60" fill="#0d0e10" stroke="#252a2e" stroke-width="3"/>
+    <circle cx="0" cy="0" r="22" fill="#1b1e22" stroke="#3ecf8e" stroke-width="2"/>
+    <path d="M0 -55 C12 -35, 12 -25, 0 -22 M0 55 C-12 35, -12 25, 0 22 M-55 0 C-35 12, -25 12, -22 0 M55 0 C35 -12, 25 -12, 22 0" stroke="#282d32" stroke-width="5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Fan 3 (Right) -->
+  <g transform="translate(465, 125)">
+    <circle cx="0" cy="0" r="60" fill="#0d0e10" stroke="#252a2e" stroke-width="3"/>
+    <circle cx="0" cy="0" r="22" fill="#1b1e22" stroke="#3ecf8e" stroke-width="2"/>
+    <path d="M0 -55 C12 -35, 12 -25, 0 -22 M0 55 C-12 35, -12 25, 0 22 M-55 0 C-35 12, -25 12, -22 0 M55 0 C35 -12, 25 -12, 22 0" stroke="#282d32" stroke-width="5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Top Edge Brand Logo Badge -->
+  <rect x="220" y="24" width="140" height="24" rx="4" fill="#0e1011" stroke="#3ecf8e" stroke-width="1.5"/>
+  <text x="245" y="41" fill="#3ecf8e" font-family="monospace" font-size="12" font-weight="bold" letter-spacing="1">GEFORCE RTX</text>
+
+  <!-- PCIe Retention Bracket Left Wing -->
+  <rect x="10" y="30" width="16" height="190" rx="3" fill="#666666" stroke="#888888" stroke-width="2"/>
+
+  <!-- PCIe Gold Finger Pinout Tongue -->
+  <rect x="120" y="228" width="180" height="16" rx="2" fill="#d4af37"/>
+  <rect x="150" y="226" width="10" height="20" fill="#151719"/>
+</svg>

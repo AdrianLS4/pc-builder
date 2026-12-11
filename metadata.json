@@ -1,0 +1,6 @@
+{
+  "name": "RigBuilder 3D — Armador de PC Interactivo",
+  "description": "Arma tu PC pieza por pieza en 3D interactivo con Construcción en Espejo, Ángel de la Guarda para compatibilidad garantizada y cotizador en tiempo real.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

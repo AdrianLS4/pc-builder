@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 420" fill="none">
+  <!-- Motherboard PCB -->
+  <rect x="8" y="8" width="304" height="404" rx="8" fill="#131719" stroke="#22282a" stroke-width="4"/>
+  <!-- Motherboard circuitry lines in subtle green/gold -->
+  <path d="M40 80 H140 V160 H220 M50 200 H120 V280 M240 60 V180 M280 200 V380" stroke="#1f4b37" stroke-width="1.5" opacity="0.4"/>
+  
+  <!-- VRM Heatsinks -->
+  <rect x="40" y="24" width="130" height="35" rx="4" fill="#242424" stroke="#363636" stroke-width="2"/>
+  <rect x="25" y="60" width="38" height="90" rx="4" fill="#242424" stroke="#363636" stroke-width="2"/>
+  <path d="M48 30 h112 M48 38 h112 M48 46 h112" stroke="#161616" stroke-width="2"/>
+  <path d="M30 70 v70 M38 70 v70" stroke="#161616" stroke-width="2"/>
+
+  <!-- Rear I/O Shield -->
+  <rect x="10" y="15" width="22" height="150" rx="2" fill="#303030" stroke="#484848" stroke-width="1"/>
+
+  <!-- CPU Socket Bed -->
+  <rect x="85" y="70" width="90" height="90" rx="6" fill="#1a1a1a" stroke="#888888" stroke-width="2"/>
+  <rect x="95" y="80" width="70" height="70" rx="4" fill="#d4af37" opacity="0.3"/>
+  <!-- Retention lever -->
+  <path d="M180 65 L180 165 L175 165" stroke="#cccccc" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- RAM DIMM Slots (4 slots) -->
+  <g transform="translate(195, 45)">
+    <rect x="0" y="0" width="12" height="150" rx="2" fill="#1b1b1b" stroke="#383838" stroke-width="1"/>
+    <rect x="18" y="0" width="12" height="150" rx="2" fill="#1b1b1b" stroke="#383838" stroke-width="1"/>
+    <rect x="36" y="0" width="12" height="150" rx="2" fill="#1b1b1b" stroke="#383838" stroke-width="1"/>
+    <rect x="54" y="0" width="12" height="150" rx="2" fill="#1b1b1b" stroke="#383838" stroke-width="1"/>
+    <!-- Center key notch -->
+    <line x1="0" y1="75" x2="66" y2="75" stroke="#000000" stroke-width="3"/>
+  </g>
+
+  <!-- PCIe x16 Primary Slot (Silver armored) -->
+  <rect x="30" y="220" width="230" height="18" rx="3" fill="#333333" stroke="#a0a0a0" stroke-width="2"/>
+  <rect x="35" y="224" width="220" height="10" rx="2" fill="#111111"/>
+
+  <!-- PCIe x16 Secondary Slot -->
+  <rect x="30" y="310" width="230" height="14" rx="2" fill="#202020" stroke="#383838" stroke-width="1.5"/>
+
+  <!-- M.2 NVMe Slot with Aluminum Heatsink -->
+  <rect x="80" y="250" width="140" height="30" rx="4" fill="#2b2b2b" stroke="#3ecf8e" stroke-width="1.5"/>
+  <text x="110" y="270" fill="#3ecf8e" font-family="monospace" font-size="10" font-weight="bold">PCIe 4.0 M.2</text>
+
+  <!-- Chipset Heatsink -->
+  <rect x="200" y="280" width="80" height="75" rx="6" fill="#1f1f1f" stroke="#333333" stroke-width="2"/>
+  <circle cx="240" cy="317" r="18" fill="#141414" stroke="#3ecf8e" stroke-width="1.5"/>
+  <text x="227" y="321" fill="#fafafa" font-family="sans-serif" font-size="10" font-weight="bold">MOTHER</text>
+</svg>
