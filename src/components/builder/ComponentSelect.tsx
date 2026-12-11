@@ -11,6 +11,7 @@ import {
   filterViableComponentsForStep,
 } from '../../utils/compatibilityEngine';
 import { soundEffects } from '../../utils/soundEffects';
+import { MobileBottomSheet } from './MobileBottomSheet';
 
 interface ComponentSelectProps {
   category: ComponentCategory;
@@ -20,6 +21,7 @@ interface ComponentSelectProps {
   viableCatalog: ComponentItem[];
   build: BuildConfiguration;
   isOpen: boolean;
+  isRequired?: boolean;
   onToggle: () => void;
   onClose: () => void;
   onSelect: (component: ComponentItem) => void;
@@ -48,6 +50,7 @@ export const ComponentSelect: React.FC<ComponentSelectProps> = ({
   viableCatalog,
   build,
   isOpen,
+  isRequired = true,
   onToggle,
   onClose,
   onSelect,
@@ -55,10 +58,23 @@ export const ComponentSelect: React.FC<ComponentSelectProps> = ({
   onJumpToCategory,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [showAll, setShowAll] = useState(false);
   const [openUpward, setOpenUpward] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mediaQuery = window.matchMedia('(max-width: 767px)');
+    const handleChange = (event: MediaQueryListEvent) => {
+      setIsMobileViewport(event.matches);
+    };
+    setIsMobileViewport(mediaQuery.matches);
+    mediaQuery.addEventListener('change', handleChange);
+    return () => mediaQuery.removeEventListener('change', handleChange);
+  }, []);
 
   const info = CATEGORY_INFO[category];
 
@@ -89,18 +105,10 @@ export const ComponentSelect: React.FC<ComponentSelectProps> = ({
       const spaceBelow = window.innerHeight - rect.bottom;
       setOpenUpward(spaceBelow < 360 && rect.top > spaceBelow);
     }
-
-    if (compatibleCount > 0) {
-      const timer = window.setTimeout(
-        () => searchInputRef.current?.focus({ preventScroll: true }),
-        60,
-      );
-      return () => window.clearTimeout(timer);
-    }
-  }, [isOpen, compatibleCount]);
+  }, [isOpen]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || isMobileViewport) return;
 
     const handleClickOutside = (event: MouseEvent) => {
       if (
@@ -121,7 +129,7 @@ export const ComponentSelect: React.FC<ComponentSelectProps> = ({
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, isMobileViewport, onClose]);
 
   const { recommended, remaining } = useMemo(() => {
     const sorted = [...compatibleItems].sort((a, b) => {
@@ -274,6 +282,19 @@ export const ComponentSelect: React.FC<ComponentSelectProps> = ({
           <span className="truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-[#d5ded4] sm:text-[11px]">
             {info.name}
           </span>
+          {isRequired ? (
+            <span
+              aria-label="Obligatorio"
+              title="Obligatorio"
+              className="shrink-0 font-mono text-[11px] font-bold leading-none text-lime-300"
+            >
+              *
+            </span>
+          ) : (
+            <span className="shrink-0 rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.1em] text-[#9aa79a]">
+              Opcional
+            </span>
+          )}
         </div>
 
         <span
@@ -395,155 +416,309 @@ export const ComponentSelect: React.FC<ComponentSelectProps> = ({
         </div>
       </div>
 
-      {isOpen && (
-        <div
-          id={`builder-options-${category}`}
-          style={openUpward ? { transformOrigin: 'bottom center' } : undefined}
-          className={`builder-rise absolute left-0 right-0 z-50 ${
-            openUpward ? 'bottom-full mb-2' : 'top-full mt-2'
-          } overflow-hidden rounded-2xl border ${
-            hasZeroCompatible ? 'border-amber-300/30' : 'border-lime-300/25'
-          } bg-[#0d120f]/[0.99] shadow-[0_24px_60px_rgba(0,0,0,0.82)] backdrop-blur-2xl`}
+      {isMobileViewport ? (
+        <MobileBottomSheet
+          isOpen={isOpen}
+          onClose={onClose}
+          title={info.name}
+          subtitle={`${compatibleCount} ${compatibleCount === 1 ? 'disponible' : 'disponibles'}`}
+          stepNumber={stepNumber}
+          isRequired={isRequired}
+          accentWarning={hasZeroCompatible}
+          dialogId={`builder-options-${category}`}
         >
-          {hasZeroCompatible && zeroDiagnosis ? (
-            <div className="p-4 sm:p-5">
-              <div className="flex items-start gap-3">
-                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-amber-300/30 bg-amber-300/10 text-amber-200">
-                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v3.75m0 3.75h.008v.008H12v-.008zM10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-                  </svg>
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12px] font-semibold text-amber-200 sm:text-[13px]">
-                    0 opciones compatibles en este paso
-                  </p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-[#b7c2b6]">
-                    {zeroDiagnosis.explanation}
-                  </p>
+          {({ expandToFull }) =>
+            hasZeroCompatible && zeroDiagnosis ? (
+              <div className="p-4 sm:p-5">
+                <div className="flex items-start gap-3">
+                  <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-amber-300/30 bg-amber-300/10 text-amber-200">
+                    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v3.75m0 3.75h.008v.008H12v-.008zM10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                    </svg>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[12px] font-semibold text-amber-200 sm:text-[13px]">
+                      0 opciones compatibles en este paso
+                    </p>
+                    <p className="mt-1 text-[11px] leading-relaxed text-[#b7c2b6]">
+                      {zeroDiagnosis.explanation}
+                    </p>
 
-                  {zeroDiagnosis.conflictingCategories.length > 0 && (
-                    <div className="mt-3.5 flex flex-wrap gap-2">
-                      {zeroDiagnosis.conflictingCategories.map((conflictCat) => (
-                        <button
-                          key={conflictCat}
-                          type="button"
-                          onClick={() => {
-                            soundEffects.playClick();
-                            onClose();
-                            onJumpToCategory?.(conflictCat);
-                          }}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/30 bg-amber-300/10 px-3 py-1.5 text-[11px] font-semibold text-amber-100 transition-colors hover:border-amber-300/50 hover:bg-amber-300/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
-                        >
-                          <span>Cambiar {CATEGORY_INFO[conflictCat].shortName}</span>
-                          <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M9 5l7 7-7 7" />
-                          </svg>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="border-b border-white/[0.07] bg-black/20 p-2.5 sm:p-3">
-                <div className="relative">
-                  <svg
-                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#778579]"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                  >
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" />
-                  </svg>
-                  <input
-                    ref={searchInputRef}
-                    type="search"
-                    value={searchTerm}
-                    onChange={(event) => setSearchTerm(event.target.value)}
-                    placeholder={`Buscar ${info.shortName.toLowerCase()} compatible...`}
-                    aria-label={`Buscar ${info.shortName}`}
-                    className="w-full rounded-xl border border-white/[0.09] bg-[#080c09] py-2.5 pl-9 pr-3 text-[12px] text-[#f1f5ef] outline-none transition-colors placeholder:text-[#69766b] focus:border-lime-300/45 focus:ring-2 focus:ring-lime-300/10"
-                  />
-                </div>
-              </div>
-
-              <div className="max-h-[min(390px,55vh)] overflow-y-auto overscroll-contain">
-                {normalizedSearch ? (
-                  filteredSearchItems.length > 0 ? (
-                    <div>
-                      <div className="border-b border-white/[0.055] bg-white/[0.025] px-3.5 py-2 font-mono text-[9px] uppercase tracking-[0.14em] text-[#8e9b8f]">
-                        {filteredSearchItems.length} {filteredSearchItems.length === 1 ? 'resultado' : 'resultados'}
+                    {zeroDiagnosis.conflictingCategories.length > 0 && (
+                      <div className="mt-3.5 flex flex-wrap gap-2">
+                        {zeroDiagnosis.conflictingCategories.map((conflictCat) => (
+                          <button
+                            key={conflictCat}
+                            type="button"
+                            onClick={() => {
+                              soundEffects.playClick();
+                              onClose();
+                              onJumpToCategory?.(conflictCat);
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/30 bg-amber-300/10 px-3 py-1.5 text-[11px] font-semibold text-amber-100 transition-colors hover:border-amber-300/50 hover:bg-amber-300/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                          >
+                            <span>Cambiar {CATEGORY_INFO[conflictCat].shortName}</span>
+                            <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M9 5l7 7-7 7" />
+                            </svg>
+                          </button>
+                        ))}
                       </div>
-                      {filteredSearchItems.map((comp) => renderOptionRow(comp))}
-                    </div>
-                  ) : (
-                    <div className="px-4 py-9 text-center">
-                      <p className="text-[12px] font-medium text-[#c1ccc0]">Sin resultados compatibles</p>
-                      <p className="mt-1 text-[11px] text-[#758176]">
-                        No encontramos coincidencias compatibles para “{searchTerm}”.
-                      </p>
-                    </div>
-                  )
-                ) : (
-                  <>
-                    {recommended.length > 0 && (
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="sticky top-0 z-20 shrink-0 border-b border-white/[0.07] bg-[#0d120f]/95 p-3 backdrop-blur-xl">
+                  <div className="relative">
+                    <svg
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#778579]"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" />
+                    </svg>
+                    <input
+                      type="search"
+                      value={searchTerm}
+                      onFocus={expandToFull}
+                      onChange={(event) => setSearchTerm(event.target.value)}
+                      placeholder={`Buscar ${info.shortName.toLowerCase()} compatible...`}
+                      aria-label={`Buscar ${info.shortName}`}
+                      className="w-full rounded-xl border border-white/[0.09] bg-[#080c09] py-2.5 pl-9 pr-3 text-[13px] text-[#f1f5ef] outline-none transition-colors placeholder:text-[#69766b] focus:border-lime-300/45 focus:ring-2 focus:ring-lime-300/10"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  {normalizedSearch ? (
+                    filteredSearchItems.length > 0 ? (
                       <div>
-                        <div className="flex items-center justify-between border-b border-lime-300/10 bg-lime-300/[0.055] px-3.5 py-2">
-                          <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-lime-200">
-                            Recomendados para tu ensamble
-                          </span>
-                          <span className="font-mono text-[9px] text-[#91a08f]">
-                            {recommended.length} {recommended.length === 1 ? 'opción' : 'opciones'}
-                          </span>
+                        <div className="border-b border-white/[0.055] bg-white/[0.025] px-3.5 py-2 font-mono text-[9px] uppercase tracking-[0.14em] text-[#8e9b8f]">
+                          {filteredSearchItems.length} {filteredSearchItems.length === 1 ? 'resultado' : 'resultados'}
                         </div>
-                        {recommended.map((comp) => renderOptionRow(comp, true))}
+                        {filteredSearchItems.map((comp) => renderOptionRow(comp))}
                       </div>
-                    )}
-
-                    {remaining.length > 0 && !showAll && (
-                      <div className="border-t border-white/[0.07] p-2.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            soundEffects.playClick();
-                            setShowAll(true);
-                          }}
-                          className="w-full rounded-xl border border-white/[0.09] bg-white/[0.035] px-3 py-2.5 text-[11px] font-medium text-[#cbd5c9] transition-all hover:border-lime-300/25 hover:bg-lime-300/[0.07] hover:text-lime-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-300/60"
-                        >
-                          Ver todos ({compatibleCount})
-                        </button>
+                    ) : (
+                      <div className="px-4 py-9 text-center">
+                        <p className="text-[12px] font-medium text-[#c1ccc0]">Sin resultados compatibles</p>
+                        <p className="mt-1 text-[11px] text-[#758176]">
+                          No encontramos coincidencias compatibles para “{searchTerm}”.
+                        </p>
                       </div>
-                    )}
+                    )
+                  ) : (
+                    <>
+                      {recommended.length > 0 && (
+                        <div>
+                          <div className="flex items-center justify-between border-b border-lime-300/10 bg-lime-300/[0.055] px-3.5 py-2">
+                            <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-lime-200">
+                              Recomendados para tu ensamble
+                            </span>
+                            <span className="font-mono text-[9px] text-[#91a08f]">
+                              {recommended.length} {recommended.length === 1 ? 'opción' : 'opciones'}
+                            </span>
+                          </div>
+                          {recommended.map((comp) => renderOptionRow(comp, true))}
+                        </div>
+                      )}
 
-                    {remaining.length > 0 && showAll && (
-                      <div>
-                        <div className="sticky top-0 z-10 flex items-center justify-between border-y border-white/[0.07] bg-[#111713]/90 px-3.5 py-2 backdrop-blur-xl">
-                          <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#a7b3a6]">
-                            Más componentes · {remaining.length}
-                          </span>
+                      {remaining.length > 0 && !showAll && (
+                        <div className="border-t border-white/[0.07] p-3">
                           <button
                             type="button"
                             onClick={() => {
                               soundEffects.playClick();
-                              setShowAll(false);
+                              setShowAll(true);
+                              expandToFull();
                             }}
-                            className="rounded-md px-2 py-1 text-[10px] text-lime-300 transition-colors hover:bg-lime-300/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-300/60"
+                            className="w-full rounded-xl border border-white/[0.09] bg-white/[0.035] px-3 py-3 text-[12px] font-medium text-[#cbd5c9] transition-all hover:border-lime-300/25 hover:bg-lime-300/[0.07] hover:text-lime-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-300/60"
                           >
-                            Mostrar menos
+                            Ver todos ({compatibleCount})
                           </button>
                         </div>
-                        {remaining.map((comp) => renderOptionRow(comp))}
+                      )}
+
+                      {remaining.length > 0 && showAll && (
+                        <div>
+                          <div className="flex items-center justify-between border-y border-white/[0.07] bg-[#111713]/90 px-3.5 py-2">
+                            <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#a7b3a6]">
+                              Más componentes · {remaining.length}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                soundEffects.playClick();
+                                setShowAll(false);
+                              }}
+                              className="rounded-md px-2 py-1 text-[10px] text-lime-300 transition-colors hover:bg-lime-300/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-300/60"
+                            >
+                              Mostrar menos
+                            </button>
+                          </div>
+                          {remaining.map((comp) => renderOptionRow(comp))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </>
+            )
+          }
+        </MobileBottomSheet>
+      ) : (
+        isOpen && (
+          <div
+            id={`builder-options-${category}`}
+            style={openUpward ? { transformOrigin: 'bottom center' } : undefined}
+            className={`builder-rise absolute left-0 right-0 z-50 ${
+              openUpward ? 'bottom-full mb-2' : 'top-full mt-2'
+            } overflow-hidden rounded-2xl border ${
+              hasZeroCompatible ? 'border-amber-300/30' : 'border-lime-300/25'
+            } bg-[#0d120f]/[0.99] shadow-[0_24px_60px_rgba(0,0,0,0.82)] backdrop-blur-2xl`}
+          >
+            {hasZeroCompatible && zeroDiagnosis ? (
+              <div className="p-4 sm:p-5">
+                <div className="flex items-start gap-3">
+                  <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-amber-300/30 bg-amber-300/10 text-amber-200">
+                    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v3.75m0 3.75h.008v.008H12v-.008zM10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                    </svg>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[12px] font-semibold text-amber-200 sm:text-[13px]">
+                      0 opciones compatibles en este paso
+                    </p>
+                    <p className="mt-1 text-[11px] leading-relaxed text-[#b7c2b6]">
+                      {zeroDiagnosis.explanation}
+                    </p>
+
+                    {zeroDiagnosis.conflictingCategories.length > 0 && (
+                      <div className="mt-3.5 flex flex-wrap gap-2">
+                        {zeroDiagnosis.conflictingCategories.map((conflictCat) => (
+                          <button
+                            key={conflictCat}
+                            type="button"
+                            onClick={() => {
+                              soundEffects.playClick();
+                              onClose();
+                              onJumpToCategory?.(conflictCat);
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/30 bg-amber-300/10 px-3 py-1.5 text-[11px] font-semibold text-amber-100 transition-colors hover:border-amber-300/50 hover:bg-amber-300/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                          >
+                            <span>Cambiar {CATEGORY_INFO[conflictCat].shortName}</span>
+                            <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M9 5l7 7-7 7" />
+                            </svg>
+                          </button>
+                        ))}
                       </div>
                     )}
-                  </>
-                )}
+                  </div>
+                </div>
               </div>
-            </>
-          )}
-        </div>
+            ) : (
+              <>
+                <div className="border-b border-white/[0.07] bg-black/20 p-2.5 sm:p-3">
+                  <div className="relative">
+                    <svg
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#778579]"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" />
+                    </svg>
+                    <input
+                      type="search"
+                      value={searchTerm}
+                      onChange={(event) => setSearchTerm(event.target.value)}
+                      placeholder={`Buscar ${info.shortName.toLowerCase()} compatible...`}
+                      aria-label={`Buscar ${info.shortName}`}
+                      className="w-full rounded-xl border border-white/[0.09] bg-[#080c09] py-2.5 pl-9 pr-3 text-[12px] text-[#f1f5ef] outline-none transition-colors placeholder:text-[#69766b] focus:border-lime-300/45 focus:ring-2 focus:ring-lime-300/10"
+                    />
+                  </div>
+                </div>
+
+                <div className="max-h-[min(390px,55vh)] overflow-y-auto overscroll-contain">
+                  {normalizedSearch ? (
+                    filteredSearchItems.length > 0 ? (
+                      <div>
+                        <div className="border-b border-white/[0.055] bg-white/[0.025] px-3.5 py-2 font-mono text-[9px] uppercase tracking-[0.14em] text-[#8e9b8f]">
+                          {filteredSearchItems.length} {filteredSearchItems.length === 1 ? 'resultado' : 'resultados'}
+                        </div>
+                        {filteredSearchItems.map((comp) => renderOptionRow(comp))}
+                      </div>
+                    ) : (
+                      <div className="px-4 py-9 text-center">
+                        <p className="text-[12px] font-medium text-[#c1ccc0]">Sin resultados compatibles</p>
+                        <p className="mt-1 text-[11px] text-[#758176]">
+                          No encontramos coincidencias compatibles para “{searchTerm}”.
+                        </p>
+                      </div>
+                    )
+                  ) : (
+                    <>
+                      {recommended.length > 0 && (
+                        <div>
+                          <div className="flex items-center justify-between border-b border-lime-300/10 bg-lime-300/[0.055] px-3.5 py-2">
+                            <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-lime-200">
+                              Recomendados para tu ensamble
+                            </span>
+                            <span className="font-mono text-[9px] text-[#91a08f]">
+                              {recommended.length} {recommended.length === 1 ? 'opción' : 'opciones'}
+                            </span>
+                          </div>
+                          {recommended.map((comp) => renderOptionRow(comp, true))}
+                        </div>
+                      )}
+
+                      {remaining.length > 0 && !showAll && (
+                        <div className="border-t border-white/[0.07] p-2.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              soundEffects.playClick();
+                              setShowAll(true);
+                            }}
+                            className="w-full rounded-xl border border-white/[0.09] bg-white/[0.035] px-3 py-2.5 text-[11px] font-medium text-[#cbd5c9] transition-all hover:border-lime-300/25 hover:bg-lime-300/[0.07] hover:text-lime-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-300/60"
+                          >
+                            Ver todos ({compatibleCount})
+                          </button>
+                        </div>
+                      )}
+
+                      {remaining.length > 0 && showAll && (
+                        <div>
+                          <div className="sticky top-0 z-10 flex items-center justify-between border-y border-white/[0.07] bg-[#111713]/90 px-3.5 py-2 backdrop-blur-xl">
+                            <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#a7b3a6]">
+                              Más componentes · {remaining.length}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                soundEffects.playClick();
+                                setShowAll(false);
+                              }}
+                              className="rounded-md px-2 py-1 text-[10px] text-lime-300 transition-colors hover:bg-lime-300/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-300/60"
+                            >
+                              Mostrar menos
+                            </button>
+                          </div>
+                          {remaining.map((comp) => renderOptionRow(comp))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )
       )}
     </div>
   );
