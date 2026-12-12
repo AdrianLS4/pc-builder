@@ -59,6 +59,39 @@ const sampleGpu: HardwareComponent<GpuSpecs> = {
 };
 
 describe('Ángel de la Guarda parael10 insight', () => {
+  it('overrides an optimistic AI score when i9-12900KF has no GPU', async () => {
+    const cpu: HardwareComponent<CpuSpecs> = {
+      ...sampleCpu,
+      name: 'Intel Core i9-12900KF',
+      specs: { ...sampleCpu.specs, socket: 'LGA1700', hasIntegratedGraphics: false },
+    };
+    const repo = {
+      async findCatalog() { return [cpu, sampleGpu]; },
+      async findByIds(ids: readonly string[]) { return [cpu, sampleGpu].filter((item) => ids.includes(item.id)); },
+    } as unknown as HardwareRepositoryPort;
+    const optimisticAi: AiBuildEvaluatorPort = {
+      async evaluateCompleteBuild() {
+        return {
+          scoreOutOf10: 7.5,
+          tierLabel: 'Excelente',
+          verdictSummary: 'Todo bien.',
+          gamingAndWorkloads: ['Gaming 4K'],
+          bottleneckAnalysis: 'Sin problemas.',
+          upgradeEase: 'Buena.',
+          catalogRecommendations: [],
+        };
+      },
+      async generateMarketingTitles() { return []; },
+    };
+    const rules = new GuardianAngelRuleEngine();
+    const query = new EvaluateBuildWithAiQuery(repo, new ValidateBuildQuery(repo, rules), optimisticAi);
+    const result = await query.execute({ name: 'Sin video', cpuId: cpu.id });
+    assert.equal(result.validation.isCompatible, false);
+    assert.equal(result.aiEvaluation.scoreOutOf10, 4.5);
+    assert.match(result.aiEvaluation.verdictSummary, /no dará imagen/);
+    assert.equal(result.aiEvaluation.catalogRecommendations[0]?.category, 'GPU');
+    assert.match(result.aiEvaluation.parael10?.recomendacion ?? '', /Agregá/);
+  });
   it('documents the exact parael10 structure in BUILD_EVALUATOR_SYSTEM_PROMPT', () => {
     assert.ok(BUILD_EVALUATOR_SYSTEM_PROMPT.includes('"parael10"'));
     assert.ok(BUILD_EVALUATOR_SYSTEM_PROMPT.includes('"necesario": boolean'));

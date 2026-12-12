@@ -23,7 +23,7 @@ export interface CpuSpecs {
   readonly tdpWatts: number;
   readonly supportedRam: readonly RamStandard[];
   readonly includesCooler: boolean;
-  readonly hasIntegratedGraphics: boolean;
+  readonly hasIntegratedGraphics?: boolean;
 }
 
 export interface MotherboardSpecs {

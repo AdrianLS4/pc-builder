@@ -199,10 +199,26 @@ export class EvaluateBuildWithAiQuery {
       1,
       Math.min(10, Number(rawEvaluation.scoreOutOf10.toFixed(1))),
     );
+    const graphicsIssue = validation.issues.find((issue) => issue.code === 'MISSING_DEDICATED_GPU');
+    const missingGraphics = Boolean(graphicsIssue);
+    const safeScore = missingGraphics ? Math.min(clampedScore, 4.5) : clampedScore;
+    const graphicsWarning = graphicsIssue?.message ?? '';
+    const gpuSuggestion = missingGraphics
+      ? availableCatalog.find((item) => item.specs.category === 'GPU' && item.stock > 0)
+      : undefined;
+    if (gpuSuggestion && !verifiedRecommendations.some((item) => item.category === 'GPU')) {
+      verifiedRecommendations.unshift({
+        category: 'GPU',
+        recommendedComponentId: gpuSuggestion.id,
+        recommendedComponentName: gpuSuggestion.name,
+        priceUsd: gpuSuggestion.priceUsd,
+        reason: 'Es necesaria para obtener imagen con este procesador.',
+      });
+    }
 
     const parael10 = this.resolveParaEl10({
       rawParaEl10: rawEvaluation.parael10,
-      clampedScore,
+      clampedScore: safeScore,
       verifiedRecommendations,
       bottleneckAnalysis: rawEvaluation.bottleneckAnalysis,
     });
@@ -212,8 +228,19 @@ export class EvaluateBuildWithAiQuery {
       validation,
       aiEvaluation: {
         ...rawEvaluation,
-        scoreOutOf10: clampedScore,
-        parael10,
+        scoreOutOf10: safeScore,
+        ...(missingGraphics ? {
+          tierLabel: 'Falta gráfica obligatoria',
+          verdictSummary: graphicsWarning,
+          bottleneckAnalysis: graphicsWarning,
+          gamingAndWorkloads: [graphicsWarning],
+          parael10: {
+            necesario: true,
+            recomendacion: gpuSuggestion
+              ? `Agregá ${gpuSuggestion.name} para que el equipo dé imagen y luego revisá el resto del ensamble.`
+              : 'Agregá una tarjeta gráfica dedicada para que el equipo dé imagen.',
+          },
+        } : { parael10 }),
         catalogRecommendations: verifiedRecommendations,
       },
     };

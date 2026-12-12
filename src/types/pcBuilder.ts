@@ -21,6 +21,7 @@ export interface ComponentItem {
   imageIcon: string;
   specs: {
     socket?: SocketType;
+    hasIntegratedGraphics?: boolean;
     supportedSockets?: string[];
     ramType?: RamType;
     supportedRam?: RamType[];
@@ -47,6 +48,7 @@ export interface ComponentItem {
   description: string;
   badge?: string;
   stillImage?: string;
+  alternateImage?: string;
 }
 
 export interface BuildConfiguration {

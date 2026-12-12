@@ -1,0 +1,51 @@
+.builder-visual { padding: 20px; border-left: 1px solid rgba(183,220,87,.22); background: transparent; }
+.builder-visual-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+.builder-kicker { font: 600 10px 'JetBrains Mono', monospace; letter-spacing: .13em; color: #c4e86b; }
+.builder-visual-heading h2 { margin: 5px 0 0; font: 700 24px 'Space Grotesk', sans-serif; letter-spacing: -.03em; color: #f7f8f2; }
+.builder-visual-count { padding: 7px 9px; border-radius: 10px; background: rgba(195,233,94,.1); color: #d6f18f; font: 600 11px 'JetBrains Mono', monospace; }
+.builder-case-choice { display: flex; align-items: center; width: 100%; min-width: 0; gap: 12px; margin-top: 18px; padding: 9px; border: 1px solid rgba(190,218,118,.22); border-radius: 14px; background: rgba(255,255,255,.045); text-align: left; cursor: pointer; transition: border-color .2s, background .2s; }
+.builder-case-choice:hover, .builder-case-choice.is-active { border-color: #c4e86b; background: rgba(183,220,87,.08); }
+.builder-case-choice img, .builder-case-placeholder { flex: 0 0 48px; width: 48px; height: 48px; object-fit: cover; border-radius: 9px; background: #242922; }
+.builder-case-placeholder { display: grid; place-items: center; color: #c4e86b; font-size: 28px; }
+.builder-case-choice-text { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.builder-case-choice-text small { color: #b7d873; font: 600 9px 'JetBrains Mono', monospace; letter-spacing: .12em; }
+.builder-case-choice-text strong { color: #f0f2e9; font: 600 12px 'Plus Jakarta Sans', sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.builder-case-choice-action { flex: none; color: #cfe892; font: 600 10px 'JetBrains Mono', monospace; }
+.builder-case-stage { position: relative; aspect-ratio: 1.07; width: 100%; max-height: 470px; margin-top: 16px; overflow: hidden; border-radius: 17px; background: radial-gradient(ellipse at 50% 40%, #292c27 0%, #1c201c 66%, #171917 100%); }
+.builder-case-stage::before { content: ''; position: absolute; inset: 0; opacity: .2; background-image: linear-gradient(rgba(194,228,122,.13) 1px, transparent 1px), linear-gradient(90deg, rgba(194,228,122,.13) 1px, transparent 1px); background-size: 20px 20px; pointer-events: none; }
+.builder-case-frame { position: absolute; inset: 4% 8%; border: clamp(6px,1.4vw,10px) solid #414b3b; border-left-color: #636d5a; border-right-width: clamp(12px,2vw,18px); border-radius: 18px 22px 20px 18px; box-shadow: inset 0 0 0 2px rgba(219,238,183,.12), inset 0 25px 40px rgba(0,0,0,.4), 16px 17px 30px rgba(0,0,0,.45); background: linear-gradient(125deg, rgba(147,188,92,.07), rgba(0,0,0,.48)); }
+.builder-case-frame::after { content: ''; position: absolute; top: 7%; bottom: 7%; right: 3%; width: 13%; border-left: 1px solid rgba(206,233,154,.2); background: repeating-linear-gradient(0deg, rgba(190,218,146,.15) 0 2px, transparent 2px 7px); opacity: .45; }
+.builder-case-rail { position: absolute; left: 5%; right: 5%; height: 4%; border-radius: 5px; background: #56634f; }
+.builder-case-rail-top { top: -3%; } .builder-case-rail-bottom { bottom: -3%; }
+.builder-case-fans { position: absolute; top: 9%; right: 4%; display: grid; gap: 10px; }
+.builder-case-fans i { display: block; width: clamp(22px,4.5vw,40px); aspect-ratio: 1; border: 3px solid rgba(172,209,109,.22); border-radius: 50%; box-shadow: inset 0 0 0 6px rgba(139,176,89,.08); }
+.builder-case-interior { position: absolute; inset: 9% 18% 10% 13%; }
+.builder-case-zone { position: absolute; z-index: 2; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 2px; min-width: 0; padding: 3px; border: 1px dashed rgba(188,211,162,.42); border-radius: 8px; background: rgba(16,22,17,.78); color: #aab7a3; cursor: pointer; transition: border-color .25s, background .25s, color .25s, box-shadow .25s, transform .25s; }
+.builder-case-zone:hover { z-index: 8; transform: translateY(-2px); border-color: #d8f59a; color: #f5f8ef; }
+.builder-case-zone.is-active { z-index: 7; border: 1px solid #d7f578; background: rgba(122,165,39,.28); color: #f2ffd2; box-shadow: 0 0 0 4px rgba(190,235,90,.08), 0 0 20px rgba(160,217,51,.2); }
+.builder-case-zone.is-filled { border-style: solid; border-color: rgba(198,236,113,.52); background: rgba(73,115,31,.52); color: #e9f9cd; }
+.builder-case-zone.is-filled.is-active { border-color: #e0fa8f; }
+.builder-case-zone-code { font: 700 clamp(10px,2vw,17px) 'Space Grotesk', sans-serif; letter-spacing: -.04em; line-height: 1; }
+.builder-case-zone-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 clamp(6px,.75vw,9px) 'Plus Jakarta Sans', sans-serif; }
+.builder-case-zone-status { position: absolute; right: 3px; top: 3px; line-height: 0; }
+.builder-case-zone--motherboard { z-index: 1; left: 12%; top: 9%; width: 69%; height: 57%; justify-content: flex-start; align-items: flex-start; padding: 8px; }
+.builder-case-zone--motherboard .builder-case-zone-status { display: none; }
+.builder-case-zone--cooler { left: 21%; top: 25%; width: 30%; height: 11%; }
+.builder-case-zone--cpu { left: 23%; top: 40%; width: 27%; height: 16%; }
+.builder-case-zone--ram { left: 57%; top: 24%; width: 17%; height: 27%; }
+.builder-case-zone--storage { left: 54%; top: 51%; width: 25%; height: 11%; }
+.builder-case-zone--gpu { left: 13%; top: 68%; width: 68%; height: 13%; }
+.builder-case-zone--psu { left: 13%; top: 83%; width: 41%; height: 14%; }
+.builder-visual-note { margin: 12px 0 0; color: #9da996; font: 400 11px 'Plus Jakarta Sans', sans-serif; line-height: 1.4; }
+@media (max-width: 640px) {
+  .builder-visual { padding: 14px 0; border-left: 0; border-top: 1px solid rgba(183,220,87,.22); }
+  .builder-visual-heading h2 { font-size: 21px; }
+  .builder-case-stage { aspect-ratio: 1.05; }
+  .builder-case-interior { inset: 9% 18% 10% 11%; }
+  .builder-case-zone-code { font-size: clamp(10px,3vw,15px); }
+  .builder-case-zone-name { font-size: 7px; }
+  .builder-case-zone--motherboard { padding: 5px; }
+  .builder-case-zone-status { right: 1px; top: 1px; }
+  .builder-case-zone-status svg { width: 9px; height: 9px; }
+}
+@media (prefers-reduced-motion: reduce) { .builder-case-zone, .builder-case-choice { transition: none; } }

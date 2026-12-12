@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   evaluateCompatibility,
+  combineCompatibilityReports,
   checkComponentCompatibility,
   calculateEstimatedWattage,
   filterCompatibleComponents,
@@ -11,6 +12,79 @@ import {
 } from './compatibilityEngine';
 import { BuildConfiguration, ComponentItem } from '../types/pcBuilder';
 import { COMPONENTS_CATALOG } from '../data/componentsData';
+import { getMissingRequiredCategories } from './builderValidation';
+
+test('Intel KF without dedicated graphics warns and requires a GPU before review', () => {
+  const cpu = { ...findPart('cpu-intel-i7-14700k'), name: 'Intel Core i9-12900KF', specs: {
+    ...findPart('cpu-intel-i7-14700k').specs, hasIntegratedGraphics: false,
+  } };
+  const build: BuildConfiguration = {
+    cpu, motherboard: null, gpu: null, ram: null, storage: null,
+    cooler: null, psu: null, case: null,
+  };
+  assert.ok(getMissingRequiredCategories(build).includes('gpu'));
+  assert.ok(evaluateCompatibility(build).issues.some((issue) => issue.id === 'dedicated-gpu-required'));
+  assert.equal(checkComponentCompatibility(cpu, { ...build, cpu: null }).isCompatible, true);
+  const gpu = findPart('gpu-rtx-4080-super');
+  assert.ok(!getMissingRequiredCategories({ ...build, gpu }).includes('gpu'));
+  assert.ok(!evaluateCompatibility({ ...build, gpu }).issues.some((issue) => issue.id === 'dedicated-gpu-required'));
+});
+
+test('unverified CPU with optimistic backend flag still requires a GPU', () => {
+  const cpu = {
+    ...findPart('cpu-intel-i7-14700k'),
+    name: 'New Ryzen Model 11950',
+    specs: { hasIntegratedGraphics: true },
+  };
+  const build: BuildConfiguration = {
+    cpu, motherboard: null, gpu: null, ram: null, storage: null,
+    cooler: null, psu: null, case: null,
+  };
+  assert.ok(getMissingRequiredCategories(build).includes('gpu'));
+  assert.match(evaluateCompatibility(build).issues.find((issue) => issue.id === 'dedicated-gpu-required')?.message ?? '', /No está confirmado/);
+  assert.ok(!getMissingRequiredCategories({ ...build, cpu: findPart('cpu-amd-ryzen-5-7600') }).includes('gpu'));
+});
+
+test('Ryzen 5 9600X keeps integrated graphics status when backend validation arrives', () => {
+  const cpu = { ...findPart('cpu-amd-ryzen-5-7600'), name: 'PROCESADOR AMD RYZEN™ 5 9600X AM5' };
+  const build: BuildConfiguration = {
+    cpu, motherboard: null, gpu: null, ram: null, storage: null,
+    cooler: null, psu: null, case: null,
+  };
+  const local = evaluateCompatibility(build);
+  assert.ok(!getMissingRequiredCategories(build).includes('gpu'));
+  assert.ok(!local.issues.some((issue) => issue.id === 'dedicated-gpu-required'));
+  const staleRemote = {
+    ...local, isCompatible: false, hasErrors: true,
+    issues: [{
+      id: 'MISSING_DEDICATED_GPU-0', severity: 'error' as const,
+      title: 'MISSING_DEDICATED_GPU', message: 'Worker antiguo',
+      affectedComponents: ['cpu', 'gpu'] as const,
+    }],
+  };
+  const merged = combineCompatibilityReports(local, {
+    ...staleRemote,
+    issues: staleRemote.issues.map((issue) => ({ ...issue, affectedComponents: [...issue.affectedComponents] })),
+  });
+  assert.equal(merged.isCompatible, true);
+  assert.equal(merged.issues.length, 0);
+});
+
+test('local GPU warning survives an older backend saying compatible', () => {
+  const cpu = { ...findPart('cpu-amd-ryzen-5-7600'), name: 'Ryzen Unknown 11950', specs: { hasIntegratedGraphics: true } };
+  const build: BuildConfiguration = {
+    cpu, motherboard: null, gpu: null, ram: null, storage: null,
+    cooler: null, psu: null, case: null,
+  };
+  const local = evaluateCompatibility(build);
+  const merged = combineCompatibilityReports(local, {
+    isCompatible: true, hasErrors: false, hasWarnings: false,
+    issues: [], estimatedWattage: 140,
+  });
+  assert.equal(merged.hasWarnings, true);
+  assert.match(merged.issues[0]?.message ?? '', /No está confirmado/);
+  assert.ok(getMissingRequiredCategories(build).includes('gpu'));
+});
 
 const findPart = (id: string): ComponentItem => {
   const item = COMPONENTS_CATALOG.find((c) => c.id === id);

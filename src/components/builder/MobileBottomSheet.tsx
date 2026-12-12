@@ -268,7 +268,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
           borderTopRightRadius: `${borderRadiusPx}px`,
           transform: entered ? 'translate3d(0, 0, 0)' : 'translate3d(0, 100%, 0)',
         }}
-        className={`relative z-10 flex w-full max-w-full flex-col overflow-hidden border-t ${sheetBorderClass} bg-[#0d120f] shadow-[0_-24px_70px_rgba(0,0,0,0.85)] will-change-[height,transform] ${
+        className={`relative z-10 flex w-full max-w-full flex-col overflow-hidden border-t ${sheetBorderClass} bg-[#1b1b1b] shadow-[0_-24px_70px_rgba(0,0,0,0.85)] will-change-[height,transform] ${
           isDragging
             ? 'transition-none'
             : 'transition-[height,transform,border-radius] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
@@ -281,7 +281,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
           onPointerUp={finishDrag}
           onPointerCancel={finishDrag}
           data-testid="bottom-sheet-drag-handle"
-          className="shrink-0 touch-none select-none border-b border-white/[0.08] bg-[#101713] px-4 pb-3 pt-2.5"
+          className="shrink-0 touch-none select-none border-b border-white/[0.08] bg-[#202020] px-4 pb-3 pt-2.5"
         >
           {/* Drag Handle Grip */}
           <div className="mb-2.5 flex cursor-grab justify-center active:cursor-grabbing">

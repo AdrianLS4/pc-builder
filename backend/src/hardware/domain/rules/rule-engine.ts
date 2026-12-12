@@ -4,6 +4,7 @@ import { PhysicalDimensionsRule } from './dimensions.rule.ts';
 import { PowerSupplyRule } from './power.rule.ts';
 import { RamCompatibilityRule } from './ram.rule.ts';
 import { SocketCompatibilityRule } from './socket.rule.ts';
+import { GraphicsOutputRule } from './graphics.rule.ts';
 
 export class GuardianAngelRuleEngine {
   private readonly rules: readonly CompatibilityRule[];
@@ -11,6 +12,7 @@ export class GuardianAngelRuleEngine {
   public constructor(customRules?: readonly CompatibilityRule[]) {
     this.rules = customRules ?? [
       new SocketCompatibilityRule(),
+      new GraphicsOutputRule(),
       new RamCompatibilityRule(),
       new PhysicalDimensionsRule(),
       new PowerSupplyRule(),

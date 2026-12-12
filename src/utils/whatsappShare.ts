@@ -1,4 +1,6 @@
 import type { BuildConfiguration, ComponentCategory } from '../types/pcBuilder';
+import { cpuNeedsDedicatedGpu } from './builderValidation';
+import { getGraphicsCapability } from '../../BACKEND/src/hardware/domain/graphics-capability';
 
 export const SELLER_WHATSAPP_NUMBER = '584241734756';
 
@@ -56,7 +58,12 @@ export function buildSellerWhatsAppMessage(params: {
     '',
     `*Ensamble:* ${buildName}`,
     ...(typeof aiScoreOutOf10 === 'number'
-      ? [`*Score Ángel de la Guarda:* ${aiScoreOutOf10}/10`]
+      ? [`*Score Ángel de la Guarda:* ${cpuNeedsDedicatedGpu(build) && !build.gpu ? Math.min(aiScoreOutOf10, 4.5) : aiScoreOutOf10}/10`]
+      : []),
+    ...(cpuNeedsDedicatedGpu(build) && !build.gpu
+      ? [getGraphicsCapability(build.cpu!.name, build.cpu!.specs.hasIntegratedGraphics) === 'unverified'
+          ? '*Atención:* No se han confirmado gráficos integrados para este procesador. Falta una tarjeta gráfica antes de cotizar el equipo.'
+          : '*Atención:* Este procesador no tiene gráficos integrados. Falta una tarjeta gráfica dedicada; el equipo no dará imagen.']
       : []),
     ...(partsLines.length > 0 ? ['', '*Componentes:*', ...partsLines] : []),
     '',

@@ -152,6 +152,28 @@ const mockWeakPsu: HardwareComponent<PsuSpecs> = {
 describe('GuardianAngelRuleEngine ("Ángel de la Guarda")', () => {
   const engine = new GuardianAngelRuleEngine();
 
+  it('blocks an i9-12900KF build without GPU, then clears the issue with a GPU', () => {
+    const cpu: HardwareComponent<CpuSpecs> = {
+      ...mockCpuAm5,
+      name: 'Intel Core i9-12900KF',
+      specs: { ...mockCpuAm5.specs, socket: 'LGA1700', hasIntegratedGraphics: false },
+    };
+    const missing = engine.validate({ name: 'Sin imagen', cpu });
+    assert.equal(missing.isCompatible, false);
+    assert.ok(missing.issues.some((issue) => issue.code === 'MISSING_DEDICATED_GPU'));
+    assert.ok(!engine.validate({ name: 'Con imagen', cpu, gpu: mockGpu4090 })
+      .issues.some((issue) => issue.code === 'MISSING_DEDICATED_GPU'));
+    assert.ok(!engine.validate({ name: 'Video integrado', cpu: mockCpuAm5 })
+      .issues.some((issue) => issue.code === 'MISSING_DEDICATED_GPU'));
+  });
+
+  it('blocks unverified CPU even when import claimed integrated graphics', () => {
+    const cpu = { ...mockCpuAm5, name: 'New Ryzen Model 11950' };
+    const report = engine.validate({ name: 'Unverified', cpu });
+    assert.equal(report.isCompatible, false);
+    assert.match(report.issues.find((issue) => issue.code === 'MISSING_DEDICATED_GPU')?.message ?? '', /No está confirmado/);
+  });
+
   it('detects socket, RAM standard, physical dimensions, and power errors simultaneously', () => {
     const report = engine.validate({
       name: 'Broken Build',

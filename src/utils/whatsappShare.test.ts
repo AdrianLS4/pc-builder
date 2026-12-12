@@ -68,4 +68,18 @@ describe('WhatsApp Seller Share Formatter', () => {
     assert.ok(url.startsWith(`https://wa.me/${SELLER_WHATSAPP_NUMBER}?text=`));
     assert.ok(url.includes(encodeURIComponent(shareUrl)));
   });
+
+  it('warns the seller and caps a stale AI score for a KF processor without GPU', () => {
+    const build: BuildConfiguration = {
+      ...sampleBuild,
+      cpu: { ...sampleBuild.cpu!, name: 'Intel Core i9-12900KF', specs: { hasIntegratedGraphics: false } },
+      gpu: null,
+    };
+    const message = buildSellerWhatsAppMessage({
+      buildName: 'Sin video', build, grandTotalUsd: 355,
+      includeAssemblyService: false, shareUrl: 'https://example.com/list/a', aiScoreOutOf10: 7.5,
+    });
+    assert.match(message, /4\.5\/10/);
+    assert.match(message, /Falta una tarjeta gráfica dedicada/);
+  });
 });

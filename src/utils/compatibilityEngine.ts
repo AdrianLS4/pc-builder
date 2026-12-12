@@ -7,6 +7,8 @@ import {
   ComponentItem,
 } from '../types/pcBuilder';
 import { CATEGORY_INFO } from '../data/componentsData';
+import { cpuNeedsDedicatedGpu } from './builderValidation';
+import { getGraphicsCapability } from '../../BACKEND/src/hardware/domain/graphics-capability';
 
 export function calculateEstimatedWattage(build: BuildConfiguration): {
   estimatedWattage: number;
@@ -32,6 +34,20 @@ export function calculateEstimatedWattage(build: BuildConfiguration): {
 export function evaluateCompatibility(build: BuildConfiguration): CompatibilityReport {
   const issues: CompatibilityIssue[] = [];
   const { estimatedWattage, recommendedPsuWattage } = calculateEstimatedWattage(build);
+
+  if (cpuNeedsDedicatedGpu(build) && !build.gpu) {
+    const graphicsStatus = getGraphicsCapability(build.cpu!.name, build.cpu!.specs.hasIntegratedGraphics);
+    issues.push({
+      id: 'dedicated-gpu-required',
+      severity: 'warning',
+      title: graphicsStatus === 'unverified' ? 'Gráficos integrados sin confirmar' : 'Falta una tarjeta gráfica',
+      message: graphicsStatus === 'unverified'
+        ? `No está confirmado que "${build.cpu!.name}" tenga gráficos integrados. Agregá una tarjeta gráfica para asegurar que el equipo dé imagen.`
+        : `El procesador "${build.cpu!.name}" no tiene gráficos integrados. Necesitás agregar una tarjeta gráfica dedicada para obtener imagen.`,
+      affectedComponents: ['cpu', 'gpu'],
+      suggestion: 'Elegí una tarjeta gráfica compatible antes de cotizar este ensamble.',
+    });
+  }
 
   // 1. Socket Check (CPU vs Motherboard)
   if (build.cpu && build.motherboard) {
@@ -225,6 +241,31 @@ export function evaluateCompatibility(build: BuildConfiguration): CompatibilityR
     hasErrors,
     hasWarnings,
     estimatedWattage,
+    issues,
+  };
+}
+
+/** Keep client-side safety checks when an older Worker omits a newer rule. */
+export function combineCompatibilityReports(
+  local: CompatibilityReport,
+  remote: CompatibilityReport | null,
+): CompatibilityReport {
+  if (!remote) return local;
+  const localGraphicsIssue = local.issues.find((issue) => issue.id === 'dedicated-gpu-required');
+  // The local model list can be newer than a deployed Worker (or vice versa).
+  const remoteIssues = remote.issues.filter(
+    (issue) => !issue.id.startsWith('MISSING_DEDICATED_GPU') || Boolean(localGraphicsIssue),
+  );
+  const issues = [
+    ...local.issues,
+    ...remoteIssues.filter((issue) =>
+      !issue.id.startsWith('MISSING_DEDICATED_GPU') || !localGraphicsIssue),
+  ];
+  return {
+    ...remote,
+    isCompatible: !issues.some((issue) => issue.severity === 'error') && local.isCompatible,
+    hasErrors: issues.some((issue) => issue.severity === 'error'),
+    hasWarnings: issues.some((issue) => issue.severity === 'warning'),
     issues,
   };
 }

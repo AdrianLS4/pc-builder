@@ -4,7 +4,7 @@
     "experimentalDecorators": true,
     "useDefineForClassFields": false,
     "module": "ESNext",
-    "types": ["vite/client", "node"],
+    "types": ["vite/client"],
     "lib": [
       "ES2022",
       "DOM",
@@ -24,13 +24,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["src"],
-  "exclude": [
-    "dist",
-    "node_modules",
-    "backend",
-    "open-design",
-    "src/components/pages/BuilderPage1.tsx",
-    "src/components/builder/ComponentSelect1.tsx"
-  ]
+  "exclude": ["dist"]
 }

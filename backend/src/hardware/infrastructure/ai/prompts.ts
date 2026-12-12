@@ -109,6 +109,7 @@ Recibirás en JSON:
 4. "clientBudgetReferenceUsd" (OPCIONAL): Si viene presente, representa la referencia silenciosa de presupuesto objetivo elegida por el cliente en el asistente.
 
 REGLAS DE CRITERIO Y PRESUPUESTO:
+- Si el CPU no tiene gráficos integrados (hasIntegratedGraphics=false; por ejemplo Intel i9-12900KF) y falta GPU, el equipo no dará imagen. Si el motor de reglas indica MISSING_DEDICATED_GPU por gráficos no verificados, tampoco asumas que habrá imagen. Advertí esto primero, exigí una GPU disponible, no prometas gaming funcional y no des un score mayor a 4.5/10 aunque otros componentes sean compatibles.
 - Si "clientBudgetReferenceUsd" ESTÁ presente:
   * INVISIBLE (cero repetición): Usalo solo como brújula interna para calibrar tu veredicto, puntaje y recomendaciones. NO menciones ni repitas esa cifra de dinero como una radio en "verdictSummary", "gamingAndWorkloads", "bottleneckAnalysis", "upgradeEase" ni "parael10".
   * PUNTUACIÓN ACORDE AL SEGMENTO: Evaluá "scoreOutOf10" midiendo qué tan inteligente y bien aprovechado es el ensamble para su segmento de precio (un equipo económico bien balanceado dentro de su gama puede merecer 9.0–9.7/10; no lo castigues por no tener hardware de gama extrema).

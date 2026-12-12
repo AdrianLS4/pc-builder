@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { supabase } from '../../services/supabaseClient';
 import { ComponentItem } from '../../types/pcBuilder';
 import { soundEffects } from '../../utils/soundEffects';
+import { API_BASE_URL } from '../../services/apiConfig';
 
 interface AdminArticlesPageProps {
   catalog: ComponentItem[];
@@ -183,9 +184,7 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
     formData.append('file', excelFile);
 
     try {
-      const backendUrl =
-        import.meta.env.VITE_BACKEND_API_URL || 'http://127.0.0.1:8787/api/v1';
-      const response = await fetch(`${backendUrl}/admin/catalog/analyze-excel`, {
+      const response = await fetch(`${API_BASE_URL}/admin/catalog/analyze-excel`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${session.access_token}`,
@@ -224,9 +223,7 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
     soundEffects.playClick();
 
     try {
-      const backendUrl =
-        import.meta.env.VITE_BACKEND_API_URL || 'http://127.0.0.1:8787/api/v1';
-      const response = await fetch(`${backendUrl}/admin/catalog/commit-import`, {
+      const response = await fetch(`${API_BASE_URL}/admin/catalog/commit-import`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -331,14 +328,11 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
         finalImageUrl = directImageUrl.trim();
       }
 
-      const backendUrl =
-        import.meta.env.VITE_BACKEND_API_URL || 'http://127.0.0.1:8787/api/v1';
-
       let updatedViaBackend = false;
       if (session?.access_token) {
         try {
           const res = await fetch(
-            `${backendUrl}/admin/catalog/components/${editingImageItem.id}/image`,
+            `${API_BASE_URL}/admin/catalog/components/${editingImageItem.id}/image`,
             {
               method: 'PATCH',
               headers: {

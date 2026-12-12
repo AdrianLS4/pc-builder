@@ -12,6 +12,7 @@ export const COMPONENTS_CATALOG: ComponentItem[] = [
     specs: {
       socket: 'LGA1700',
       tdpWatts: 65,
+      hasIntegratedGraphics: false,
     },
     stillImage: '/hardware/cpu-intel.jpg',
     description: '6 núcleos, 12 hilos, hasta 4.4 GHz. Excelente relación costo/rendimiento para gaming 1080p y 1440p.',
@@ -41,6 +42,7 @@ export const COMPONENTS_CATALOG: ComponentItem[] = [
     specs: {
       socket: 'AM4',
       tdpWatts: 65,
+      hasIntegratedGraphics: false,
     },
     stillImage: '/hardware/cpu-ryzen.png',
     description: '6 núcleos, 12 hilos, 35MB GameCache, socket AM4 de probada estabilidad y bajo consumo.',

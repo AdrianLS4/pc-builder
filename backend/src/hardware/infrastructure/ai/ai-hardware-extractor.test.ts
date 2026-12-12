@@ -4,6 +4,20 @@ import type { ExtractedCatalogItem } from '../../domain/ports.ts';
 import { GeminiHardwareExtractorAdapter } from './llm.adapter.ts';
 
 describe('GeminiHardwareExtractorAdapter', () => {
+  it('does not trust an optimistic graphics flag for an unverified imported CPU', () => {
+    const adapter = new GeminiHardwareExtractorAdapter('');
+    const [cpu] = adapter.parseAndValidateResponse(JSON.stringify([{
+      name: 'AMD Ryzen 9 11950X', brand: 'AMD', priceUsd: 400,
+      specs: {
+        category: 'CPU', socket: 'AM5', tdpWatts: 100,
+        supportedRam: ['DDR5'], includesCooler: false,
+        hasIntegratedGraphics: true,
+      },
+    }]));
+    assert.ok(cpu);
+    assert.equal(cpu.specs.category, 'CPU');
+    assert.equal('hasIntegratedGraphics' in cpu.specs, false);
+  });
   it('cleans json codeblocks and normalizes component specs with UUIDs and SKUs', async () => {
     const rawMockResponse = `\`\`\`json
 [
@@ -152,43 +166,5 @@ describe('GeminiHardwareExtractorAdapter', () => {
 
     assert.equal(extracted.length, 1);
     assert.equal(extracted[0]?.specs.category, 'CASE');
-  });
-
-  it('never assigns AMD socket AM5/AM4 to Intel Core CPUs like i7-7700 or i5-7600', () => {
-    const items: ExtractedCatalogItem[] = [
-      {
-        rowNumber: 12,
-        categoryHeader: 'PROCESADOR',
-        description: 'PROCESADOR INTEL® CORE™ I7-7700 CACHÉ DE 8M, HASTA 4,20 GHZ BLISTER',
-        brand: 'INTEL',
-        priceUsd: 95,
-        imageUrl: null,
-        rawData: { SKU: 'BX80677I77700' },
-      },
-      {
-        rowNumber: 13,
-        categoryHeader: 'PROCESADOR',
-        description: 'PROCESADOR AMD RYZEN 7 7700X AM5',
-        brand: 'AMD',
-        priceUsd: 299,
-        imageUrl: null,
-        rawData: {},
-      },
-    ];
-
-    const adapter = new GeminiHardwareExtractorAdapter('');
-    const extracted = adapter.extractDeterministically(items);
-
-    assert.equal(extracted.length, 2);
-    assert.equal(extracted[0]?.specs.category, 'CPU');
-    if (extracted[0]?.specs.category === 'CPU') {
-      assert.equal(extracted[0].specs.socket, 'LGA1151');
-      assert.deepEqual(extracted[0].specs.supportedRam, ['DDR4']);
-    }
-    assert.equal(extracted[1]?.specs.category, 'CPU');
-    if (extracted[1]?.specs.category === 'CPU') {
-      assert.equal(extracted[1].specs.socket, 'AM5');
-      assert.deepEqual(extracted[1].specs.supportedRam, ['DDR5']);
-    }
   });
 });

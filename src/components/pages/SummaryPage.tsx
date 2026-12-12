@@ -11,9 +11,11 @@ import { CATEGORY_INFO } from '../../data/componentsData';
 import { evaluateCompatibility } from '../../utils/compatibilityEngine';
 import { soundEffects } from '../../utils/soundEffects';
 import { hardwareApiClient } from '../../services/hardwareApi';
-import { RecentBuildsDropdown } from '../common/RecentBuildsDropdown';
 import { recentBuildsStorage } from '../../utils/recentBuildsStorage';
 import { buildSellerWhatsAppUrl } from '../../utils/whatsappShare';
+import { cpuNeedsDedicatedGpu } from '../../utils/builderValidation';
+import { getGraphicsCapability } from '../../../BACKEND/src/hardware/domain/graphics-capability';
+import { SummaryComponentCard } from '../summary/SummaryComponentCard';
 
 function animateHeaderEl(
   el: HTMLElement | null,
@@ -38,155 +40,12 @@ function pulseActionButton(el: HTMLElement | null, scalePeak = 1.04) {
   );
 }
 
-function animateItemCard(el: HTMLElement | null, liftY: number) {
-  if (!el || typeof el.animate !== 'function') return;
-  el.getAnimations().forEach((anim) => anim.cancel());
-  el.animate(
-    [{ transform: `translateY(${liftY}px)` }],
-    { duration: 190, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
-  );
-}
-
 interface ExpandedComponentImage {
   src: string;
   alt: string;
   categoryName: string;
   priceUsd?: number;
 }
-
-interface SummaryCategoryThumbProps {
-  item: ComponentItem | null;
-  categoryName: string;
-  onExpand?: (image: ExpandedComponentImage) => void;
-}
-
-const SummaryCategoryThumb: React.FC<SummaryCategoryThumbProps> = ({
-  item,
-  categoryName,
-  onExpand,
-}) => {
-  const [imgFailed, setImgFailed] = useState(false);
-  const thumbRef = useRef<HTMLDivElement | null>(null);
-  const imgRef = useRef<HTMLImageElement | null>(null);
-
-  useLayoutEffect(() => {
-    setImgFailed(false);
-  }, [item?.id, item?.stillImage]);
-
-  useLayoutEffect(() => {
-    const el = thumbRef.current;
-    if (!el || typeof el.animate !== 'function') return;
-    el.getAnimations().forEach((anim) => anim.cancel());
-    el.animate(
-      [
-        { opacity: 0, transform: 'scale(0.95)' },
-        { opacity: 1, transform: 'scale(1)' },
-      ],
-      { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' },
-    );
-  }, [item?.id, item?.stillImage, imgFailed]);
-
-  const handleThumbZoom = (scaleTarget: number) => {
-    const img = imgRef.current;
-    if (!img || typeof img.animate !== 'function') return;
-    img.getAnimations().forEach((anim) => anim.cancel());
-    img.animate(
-      [{ transform: `scale(${scaleTarget})` }],
-      { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
-    );
-  };
-
-  const trimmedStillImage = item?.stillImage?.trim();
-  const showImage = Boolean(trimmedStillImage) && !imgFailed;
-
-  return (
-    <div
-      ref={thumbRef}
-      onMouseEnter={() => handleThumbZoom(1.06)}
-      onMouseLeave={() => handleThumbZoom(1)}
-      className="relative w-full h-36 sm:w-28 sm:h-28 md:w-32 md:h-32 rounded-xl bg-[#161616] border border-[#2e2e2e] group-hover:border-[#3ecf8e]/45 shrink-0 flex items-center justify-center overflow-hidden"
-      title={
-        showImage
-          ? `${item?.name} (Clic para ampliar)`
-          : `Sin conexión de imagen (${categoryName})`
-      }
-    >
-      {showImage && trimmedStillImage ? (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            soundEffects.playClick();
-            onExpand?.({
-              src: trimmedStillImage,
-              alt: item?.name ?? categoryName,
-              categoryName,
-              priceUsd: item?.priceUSD,
-            });
-          }}
-          aria-label={`Ampliar imagen de ${item?.name ?? categoryName}`}
-          className="relative w-full h-full flex items-center justify-center cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3ecf8e]"
-        >
-          <img
-            ref={imgRef}
-            src={trimmedStillImage}
-            alt={item?.name ?? categoryName}
-            referrerPolicy="no-referrer"
-            loading="lazy"
-            onError={() => setImgFailed(true)}
-            className="w-full h-full object-contain sm:object-cover p-2 sm:p-0"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                'linear-gradient(180deg, rgba(18,18,18,0) 55%, rgba(18,18,18,0.45) 100%)',
-            }}
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-black/70 border border-white/15 text-[#fafafa]/90 flex items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
-          >
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                d="M21 21l-4.35-4.35M11 8v6m-3-3h6m4 0a7 7 0 11-14 0 7 7 0 0114 0z"
-              />
-            </svg>
-          </span>
-        </button>
-      ) : (
-        <div
-          className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-[#737373] bg-[#151515] px-2"
-          aria-label="Sin conexión de imagen"
-        >
-          <div className="w-9 h-9 rounded-full bg-[#1e1e1e] border border-[#2a2a2a] flex items-center justify-center">
-            <svg
-              className="w-4 h-4 text-[#898989] shrink-0"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="1.8"
-                d="M18.364 5.636a9 9 0 010 12.728m0 0l-2.829-2.829m2.829 2.829L21 21M15.536 8.464a5 5 0 010 7.072m0 0l-2.829-2.829m-4.243 2.829a4.978 4.978 0 01-1.414-2.83m-1.414 5.658a9 9 0 01-2.167-9.238m7.824 2.167a1 1 0 111.414 1.414m-1.414-1.414L3 3m8.293 8.293l1.414 1.414"
-              />
-            </svg>
-          </div>
-          <span className="text-[10px] font-mono uppercase tracking-wider text-[#737373] leading-none">
-            Sin conexión
-          </span>
-        </div>
-      )}
-    </div>
-  );
-};
 
 interface SummaryPageProps {
   build: BuildConfiguration;
@@ -219,7 +78,6 @@ interface SummaryPageProps {
   onEditCategory: (category: ComponentCategory) => void;
   onBackToBuilder?: () => void;
   onBackToWizard?: () => void;
-  onLoadSharedBuild?: (code: string) => void;
 }
 
 export const SummaryPage: React.FC<SummaryPageProps> = ({
@@ -241,7 +99,6 @@ export const SummaryPage: React.FC<SummaryPageProps> = ({
   onEditCategory,
   onBackToBuilder,
   onBackToWizard,
-  onLoadSharedBuild,
 }) => {
   const [buildName, setBuildName] = useState<string>(propBuildName);
   const [isEditingName, setIsEditingName] = useState<boolean>(false);
@@ -388,7 +245,18 @@ export const SummaryPage: React.FC<SummaryPageProps> = ({
     }
   }, [shareCode]);
 
-  const activeAiEvaluation = liveAiEvaluation ?? aiEvaluation;
+  const rawAiEvaluation = liveAiEvaluation ?? aiEvaluation;
+  const activeAiEvaluation = rawAiEvaluation && cpuNeedsDedicatedGpu(build) && !build.gpu
+    ? {
+        ...rawAiEvaluation,
+        scoreOutOf10: Math.min(rawAiEvaluation.scoreOutOf10, 4.5),
+        tierLabel: 'Falta gráfica obligatoria',
+        verdictSummary: getGraphicsCapability(build.cpu!.name, build.cpu!.specs.hasIntegratedGraphics) === 'unverified'
+          ? 'No está confirmado que el procesador tenga gráficos integrados. Agregá una tarjeta gráfica para asegurar que el equipo dé imagen.'
+          : 'El procesador no tiene gráficos integrados. Agregá una tarjeta gráfica dedicada: sin ella el equipo no dará imagen.',
+        parael10: { necesario: true, recomendacion: 'Agregá una tarjeta gráfica antes de cotizar este equipo.' },
+      }
+    : rawAiEvaluation;
   const showAiSkeleton = isAiLoading || isReevaluating;
 
   const scoreParaEl10 = useMemo(() => {
@@ -728,15 +596,6 @@ export const SummaryPage: React.FC<SummaryPageProps> = ({
     }
   };
 
-  const handleSelectRecentBuild = (code: string) => {
-    if (onLoadSharedBuild) {
-      onLoadSharedBuild(code);
-    } else if (onNavigate) {
-      window.history.pushState({}, '', `/list/${code}`);
-      window.location.reload();
-    }
-  };
-
   return (
     <div className="w-full py-8 md:py-14">
       <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
@@ -745,7 +604,7 @@ export const SummaryPage: React.FC<SummaryPageProps> = ({
           ref={headerContainerRef}
           className="pb-5 sm:pb-7 border-b border-[#2e2e2e] flex flex-col gap-3.5"
         >
-          {/* Fila 1: Volver + Resumen del Ensamble a la izquierda; Compartir (solo icono en móvil) a la derecha */}
+          {/* Navegación del resumen */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <button
@@ -780,36 +639,6 @@ export const SummaryPage: React.FC<SummaryPageProps> = ({
               </span>
             </div>
 
-            <button
-              type="button"
-              aria-label={isSharing ? 'Preparando envío por WhatsApp' : 'Enviar ensamble por WhatsApp al asesor'}
-              title={isSharing ? 'Abriendo WhatsApp...' : 'Enviar ensamble por WhatsApp al asesor'}
-              onClick={(e) => {
-                pulseActionButton(e.currentTarget, 1.04);
-                void handleShareToWhatsApp();
-              }}
-              disabled={isSharing}
-              className="w-8 h-8 sm:w-auto sm:h-auto sm:px-4 sm:py-2 bg-[#242424] hover:bg-[#2e2e2e] disabled:opacity-50 text-xs text-[#fafafa] rounded-full border border-[#393939] hover:border-[#3ecf8e]/40 cursor-pointer flex items-center justify-center sm:gap-2 shrink-0 whitespace-nowrap"
-            >
-              {isSharing ? (
-                <div
-                  ref={shareSpinnerRef}
-                  className="w-3.5 h-3.5 border-2 border-[#3ecf8e] border-t-transparent rounded-full shrink-0"
-                />
-              ) : (
-                <svg
-                  className="w-4 h-4 text-[#25D366] shrink-0"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  aria-hidden="true"
-                >
-                  <path d="M20.52 3.48A11.82 11.82 0 0012.07 0C5.5 0 .16 5.34.16 11.91c0 2.1.55 4.15 1.6 5.96L0 24l6.3-1.65a11.86 11.86 0 005.77 1.47h.01c6.57 0 11.91-5.34 11.91-11.91 0-3.18-1.24-6.17-3.47-8.43zm-8.44 18.34h-.01a9.87 9.87 0 01-5.03-1.38l-.36-.21-3.74.98 1-3.65-.23-.37a9.84 9.84 0 01-1.51-5.29c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.12 1.03 6.99 2.9a9.83 9.83 0 012.89 7c0 5.45-4.44 9.89-9.88 9.89zm5.42-7.41c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.21 5.09 4.5.71.31 1.27.49 1.7.63.72.23 1.37.2 1.89.12.58-.09 1.76-.72 2.01-1.41.25-.69.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35z" />
-                </svg>
-              )}
-              <span className="hidden sm:inline">
-                {isSharing ? 'Abriendo WhatsApp...' : 'Enviar por WhatsApp'}
-              </span>
-            </button>
           </div>
 
           {/* Fila 2: Título editable + badge de compatibilidad alineados */}
@@ -854,29 +683,10 @@ export const SummaryPage: React.FC<SummaryPageProps> = ({
                 </h1>
               )}
 
-              <span
-                aria-label={report.hasErrors ? 'Incompatibilidad Detectada' : '100% Compatible y Certificado'}
-                title={report.hasErrors ? 'Incompatibilidad Detectada' : '100% Compatible y Certificado'}
-                className={`inline-flex items-center justify-center sm:justify-start gap-1.5 w-6 h-6 sm:w-auto sm:h-auto sm:px-2.5 sm:py-0.5 rounded-full text-[11px] font-medium leading-none shrink-0 ${
-                  report.hasErrors
-                    ? 'bg-red-500/10 text-red-400 border border-red-500/30'
-                    : 'bg-[#1f4b37] text-[#3ecf8e] border border-[#3ecf8e]'
-                }`}
-              >
-                <span
-                  ref={statusDotRef}
-                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                    report.hasErrors ? 'bg-red-400' : 'bg-[#3ecf8e]'
-                  }`}
-                />
-                <span className="hidden sm:inline">
-                  {report.hasErrors ? 'Incompatibilidad Detectada' : '100% Compatible y Certificado'}
-                </span>
-              </span>
             </div>
 
             <p className="text-xs text-[#898989] leading-relaxed">
-              Cotización y ficha técnica generada por RigBuilder 3D con auditoría Ángel de la Guarda.
+              Cotización y ficha técnica
             </p>
           </div>
         </div>
@@ -1212,7 +1022,7 @@ export const SummaryPage: React.FC<SummaryPageProps> = ({
 
         {/* 3. SECCIÓN DE LISTA DE CARACTERÍSTICAS & COMPATIBILIDAD */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 my-12">
-          <div className="lg:col-span-8 space-y-4">
+          <div className="lg:col-span-12 space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-[#2e2e2e]">
               <h3 className="text-base font-medium text-[#fafafa]">
                 Lista de Piezas Seleccionadas ({categories.filter((c) => build[c]).length}/8)
@@ -1225,87 +1035,38 @@ export const SummaryPage: React.FC<SummaryPageProps> = ({
               </span>
             </div>
 
-            <div className="space-y-3.5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {categories.map((catKey) => {
                 const rawItem = build[catKey];
                 const catalogMatch = rawItem
                   ? catalog.find((c) => c.id === rawItem.id || (rawItem.name && c.name === rawItem.name))
                   : undefined;
                 const item = rawItem
-                  ? { ...rawItem, stillImage: catalogMatch?.stillImage || rawItem.stillImage }
+                  ? {
+                      ...rawItem,
+                      stillImage: catalogMatch?.stillImage || rawItem.stillImage,
+                      alternateImage: catalogMatch?.alternateImage || rawItem.alternateImage,
+                    }
                   : null;
-                const info = CATEGORY_INFO[catKey];
-
                 return (
-                  <div
-                    key={catKey}
-                    onMouseEnter={(e) => animateItemCard(e.currentTarget, -2)}
-                    onMouseLeave={(e) => animateItemCard(e.currentTarget, 0)}
-                    className="group p-3.5 sm:p-4 rounded-2xl bg-[#121212] border border-[#2e2e2e] flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-[#393939]"
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-4 flex-1 min-w-0">
-                      <SummaryCategoryThumb
-                        item={item}
-                        categoryName={info.name}
-                        onExpand={setExpandedImage}
-                      />
-
-                      <div className="space-y-1.5 flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[11px] font-mono text-[#898989] uppercase tracking-wide">
-                            {info.name}
-                          </span>
-                          {item && (
-                            <span className="text-[10px] text-[#3ecf8e] font-mono flex items-center gap-1 bg-[#1f4b37]/40 border border-[#3ecf8e]/30 px-2 py-0.5 rounded-full leading-none">
-                              <svg className="w-3 h-3 text-[#3ecf8e]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
-                              </svg>
-                              <span>Compatible</span>
-                            </span>
-                          )}
-                        </div>
-
-                        <h4 className="text-sm sm:text-base font-medium text-[#fafafa] leading-snug">
-                          {item ? item.name : <span className="text-[#898989] italic">Pieza no seleccionada</span>}
-                        </h4>
-
-                        {item && (
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#898989] font-mono pt-0.5">
-                            {item.specs.socket && <span>Socket: {item.specs.socket}</span>}
-                            {item.specs.ramType && <span>Memoria: {item.specs.ramType}</span>}
-                            {item.specs.tdpWatts && <span>TDP: {item.specs.tdpWatts}W</span>}
-                            {item.specs.wattage && <span>Potencia: {item.specs.wattage}W</span>}
-                            {item.specs.vramGB && <span>VRAM: {item.specs.vramGB}GB</span>}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-2.5 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-[#262626]">
-                      <span className="font-mono text-base sm:text-lg font-semibold text-[#fafafa] leading-none">
-                        {item ? formatMoney(item.priceUSD) : '$0'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          pulseActionButton(e.currentTarget, 1.05);
-                          onEditCategory(catKey);
-                          soundEffects.playClick();
-                        }}
-                        className="px-3.5 py-1.5 bg-[#242424] hover:bg-[#3ecf8e] text-[#b4b4b4] hover:text-[#121212] font-medium text-xs rounded-full border border-[#393939] hover:border-[#3ecf8e] cursor-pointer"
-                      >
-                        {item ? 'Cambiar' : 'Agregar'}
-                      </button>
-                    </div>
-                  </div>
+                  <SummaryComponentCard
+                    key={`${catKey}-${item?.id ?? 'empty'}`}
+                    category={catKey}
+                    item={item}
+                    onExpand={setExpandedImage}
+                    onChange={() => {
+                      onEditCategory(catKey);
+                      soundEffects.playClick();
+                    }}
+                  />
                 );
               })}
             </div>
           </div>
 
           {/* 4. SECCIÓN DE PRECIOS Y COTIZACIÓN DESGLOSADA */}
-          <div className="lg:col-span-4 space-y-6">
-            <div className="p-6 rounded-2xl bg-[#181818] border border-[#2e2e2e] space-y-6">
+          <div className="lg:col-span-12">
+            <div className="p-6 rounded-2xl bg-[#181818]/60 space-y-6">
               <h3 className="text-base font-medium text-[#fafafa] pb-3 border-b border-[#2e2e2e]">
                 Cotización del Ensamble
               </h3>
@@ -1338,26 +1099,41 @@ export const SummaryPage: React.FC<SummaryPageProps> = ({
               </div>
 
               {/* Total Final Estimado */}
-              <div className="pt-4 border-t border-[#2e2e2e] flex items-baseline justify-between">
-                <div>
+              <div className="pt-5 border-t border-[#2e2e2e] flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
                   <span className="text-xs text-[#898989] uppercase tracking-wider block">
                     Monto Final Estimado
                   </span>
+                  <span className="block font-mono text-2xl font-semibold text-[#fafafa] sm:text-3xl">
+                    {formatMoney(grandTotalUSD)} <span className="text-xs font-normal text-[#a4b3a1]">USD</span>
+                  </span>
                   <span className="text-[11px] text-[#3ecf8e]">Garantía de piezas incluida</span>
                 </div>
-                <span className="font-mono text-2xl font-medium text-[#fafafa]">
-                  {formatMoney(grandTotalUSD)}
-                </span>
+                <div className="w-full sm:w-auto sm:max-w-md">
+                  <button
+                    type="button"
+                    onClick={() => void handleShareToWhatsApp()}
+                    disabled={isSharing}
+                    aria-label={isSharing ? 'Preparando mensaje para WhatsApp' : 'Enviar ensamble por WhatsApp al asesor para cotizar'}
+                    className="flex min-h-14 w-full items-center justify-center gap-3 rounded-2xl bg-lime-300 px-6 py-3 text-sm font-bold text-[#14200a] shadow-[0_12px_32px_rgba(163,230,53,.2)] transition-transform hover:-translate-y-0.5 hover:bg-lime-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-100 focus-visible:ring-offset-2 focus-visible:ring-offset-[#181818] disabled:cursor-wait disabled:opacity-70 disabled:hover:translate-y-0 sm:text-base"
+                  >
+                    {isSharing ? (
+                      <span ref={shareSpinnerRef} className="h-5 w-5 shrink-0 rounded-full border-2 border-[#14200a] border-t-transparent" aria-hidden="true" />
+                    ) : (
+                      <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M20.52 3.48A11.82 11.82 0 0012.07 0C5.5 0 .16 5.34.16 11.91c0 2.1.55 4.15 1.6 5.96L0 24l6.3-1.65a11.86 11.86 0 005.77 1.47h.01c6.57 0 11.91-5.34 11.91-11.91 0-3.18-1.24-6.17-3.47-8.43zm-8.44 18.34h-.01a9.87 9.87 0 01-5.03-1.38l-.36-.21-3.74.98 1-3.65-.23-.37a9.84 9.84 0 01-1.51-5.29c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.12 1.03 6.99 2.9a9.83 9.83 0 012.89 7c0 5.45-4.44 9.89-9.88 9.89zm5.42-7.41c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.21 5.09 4.5.71.31 1.27.49 1.7.63.72.23 1.37.2 1.89.12.58-.09 1.76-.72 2.01-1.41.25-.69.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35z" />
+                      </svg>
+                    )}
+                    <span>{isSharing ? 'Preparando WhatsApp...' : 'Cotizar por WhatsApp'}</span>
+                  </button>
+                  <p className="mt-2 text-center text-[11px] text-[#92a48f]">Se abrirá WhatsApp con las piezas y el total listos para enviar.</p>
+                </div>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Historial de Ensambles creados en las últimas 5 horas */}
-        <RecentBuildsDropdown
-          currentShareCode={shareCode}
-          onSelectShareCode={handleSelectRecentBuild}
-        />
+
       </div>
 
       {/* LIGHTBOX DE IMAGEN AMPLIADA */}

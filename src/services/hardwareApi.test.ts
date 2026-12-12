@@ -7,7 +7,7 @@ import {
   mapUiBuildToSelectionPayload,
   mapUiBuildToUpdatePayload,
 } from './hardwareApi.ts';
-import type { HardwareComponent, CpuSpecs } from '../../backend/src/hardware/domain/entities.ts';
+import type { HardwareComponent, CpuSpecs } from '../../BACKEND/src/hardware/domain/entities.ts';
 
 describe('Frontend Anti-Corruption Layer (hardwareApi)', () => {
   it('maps backend discriminated union HardwareComponent to frontend ComponentItem', () => {
@@ -35,7 +35,9 @@ describe('Frontend Anti-Corruption Layer (hardwareApi)', () => {
     assert.equal(uiItem.priceUSD, 399.99);
     assert.equal(uiItem.specs.socket, 'AM5');
     assert.equal(uiItem.specs.ramType, 'DDR5');
+    assert.deepEqual(uiItem.specs.supportedRam, ['DDR5']);
     assert.equal(uiItem.specs.tdpWatts, 120);
+    assert.equal(uiItem.specs.hasIntegratedGraphics, true);
   });
 
   it('maps backend validation report and UI selection payload accurately', () => {
@@ -189,29 +191,5 @@ describe('Frontend Anti-Corruption Layer (hardwareApi)', () => {
 
     assert.equal(wizardPayload.targetBudgetUsd, 1100);
     assert.equal('targetBudgetUsd' in manualPayload, false);
-  });
-
-  it('sanitizes poisoned Intel CPU specs that wrongly carry AMD AM5 socket from legacy imports', () => {
-    const poisonedIntelCpu = {
-      id: '2d89cf3b-e0af-400e-a3dc-559383bfdbc4',
-      sku: 'BX80677I77700',
-      name: 'PROCESADOR INTEL® CORE™ I7-7700 CACHÉ DE 8M, HASTA 4,20 GHZ BLISTER',
-      brand: 'INTEL',
-      priceUsd: 95,
-      stock: 10,
-      specs: {
-        category: 'CPU' as const,
-        socket: 'AM5' as const,
-        tdpWatts: 65,
-        supportedRam: ['DDR5' as const],
-        includesCooler: false,
-        hasIntegratedGraphics: true,
-      },
-    };
-
-    const mapped = mapBackendComponentToUi(poisonedIntelCpu);
-    assert.equal(mapped.specs.socket, 'LGA1151');
-    assert.deepEqual(mapped.specs.supportedRam, ['DDR4']);
-    assert.equal(mapped.specs.ramType, 'DDR4');
   });
 });

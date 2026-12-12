@@ -1,6 +1,7 @@
 import { COMPONENTS_CATALOG } from '../../data/componentsData';
 import { BuildConfiguration, ComponentItem } from '../../types/pcBuilder';
 import { calculateEstimatedWattage } from '../../utils/compatibilityEngine';
+import { getGraphicsCapability } from '../../../BACKEND/src/hardware/domain/graphics-capability';
 import { ProposalTier, WizardAnswers, WizardBuildProposal } from './wizardTypes';
 
 const DEFAULT_WIZARD_ANSWERS: WizardAnswers = {
@@ -18,8 +19,7 @@ function isGamingApu(cpu: ComponentItem): boolean {
 }
 
 function cpuHasIntegratedGraphics(cpu: ComponentItem): boolean {
-  const n = cpu.name.toUpperCase();
-  return !/\b\d{4,5}[K]?F\b|\b8400F\b/.test(n);
+  return getGraphicsCapability(cpu.name, cpu.specs.hasIntegratedGraphics) === 'integrated';
 }
 
 function normalizeChipName(item: ComponentItem | null | undefined): string {

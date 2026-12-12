@@ -108,6 +108,8 @@ export default function App() {
   const { user } = useAuth();
   const [activePage, setActivePage] = useState<ActivePage>(getInitialPage);
   const [catalog, setCatalog] = useState<ComponentItem[]>(COMPONENTS_CATALOG);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogLoading, setCatalogLoading] = useState(true);
   const [sharedAiEvaluation, setSharedAiEvaluation] = useState<AiBuildEvaluation | null>(null);
   const [sharedCode, setSharedCode] = useState<string | null>(null);
   const [buildName, setBuildName] = useState<string>('Mi Ensamble Personalizado');
@@ -116,13 +118,15 @@ export default function App() {
   const [summaryOrigin, setSummaryOrigin] = useState<'wizard' | 'builder'>('builder');
 
   const refreshCatalog = async () => {
+    setCatalogLoading(true);
     try {
       const remoteCatalog = await hardwareApiClient.fetchCatalog();
-      if (remoteCatalog && remoteCatalog.length > 0) {
-        setCatalog(remoteCatalog);
-      }
-    } catch {
-      // Fallback
+      setCatalog(remoteCatalog);
+      setCatalogError(null);
+    } catch (error) {
+      setCatalogError(error instanceof Error ? error.message : 'No se pudo cargar el catálogo.');
+    } finally {
+      setCatalogLoading(false);
     }
   };
 
@@ -151,12 +155,17 @@ export default function App() {
     hardwareApiClient
       .fetchCatalog()
       .then((remoteCatalog) => {
-        if (active && remoteCatalog.length > 0) {
+        if (active) {
           setCatalog(remoteCatalog);
+          setCatalogError(null);
+          setCatalogLoading(false);
         }
       })
-      .catch(() => {
-        // Fallback silencioso a COMPONENTS_CATALOG local
+      .catch((error) => {
+        if (active) {
+          setCatalogError(error instanceof Error ? error.message : 'No se pudo cargar el catálogo.');
+          setCatalogLoading(false);
+        }
       });
 
     // Detectar si el usuario entra a través de un enlace de ensamble compartido
@@ -351,8 +360,8 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#121212] text-[#fafafa] flex flex-col font-sans selection:bg-[#3ecf8e]/30 selection:text-[#3ecf8e]">
-      {/* Sticky Supabase Style Navbar */}
+    <div className="min-h-screen bg-transparent text-[#fafafa] flex flex-col font-sans selection:bg-[#3ecf8e]/30 selection:text-[#3ecf8e]">
+      {/* Navegación de Mundo IRE */}
       <Navbar
         activePage={activePage}
         onNavigate={handleNavigate}
@@ -398,6 +407,9 @@ export default function App() {
           <BuilderPage
             build={build}
             catalog={catalog}
+            catalogError={catalogError}
+            catalogLoading={catalogLoading}
+            onRetryCatalog={refreshCatalog}
             persistedAiEvaluation={sharedAiEvaluation}
             persistedShareCode={sharedCode}
             buildName={buildName}
@@ -478,7 +490,7 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <Footer onNavigate={handleNavigate} />
+      <Footer />
     </div>
   );
 }

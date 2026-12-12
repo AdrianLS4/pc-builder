@@ -20,6 +20,7 @@ import {
   HARDWARE_EXTRACTION_SYSTEM_PROMPT,
   WIZARD_MARKETING_BATCH_SYSTEM_PROMPT,
 } from './prompts.ts';
+import { getGraphicsCapability } from '../../domain/graphics-capability.ts';
 
 function stripJsonCodeFences(rawText: string): string {
   const trimmed = rawText.trim();
@@ -197,13 +198,19 @@ export class GeminiHardwareExtractorAdapter implements AiHardwareExtractorPort {
       usedSkus.add(finalSku.toUpperCase());
 
       if (aiMatch && aiMatch.specs.category === detComp.specs.category) {
+        const combinedSpecs = {
+          ...detComp.specs,
+          ...aiMatch.specs,
+          category: detComp.specs.category,
+        } as Record<string, unknown>;
+        if (detComp.specs.category === 'CPU') {
+          const capability = getGraphicsCapability(detComp.name, combinedSpecs.hasIntegratedGraphics === false ? false : undefined);
+          if (capability === 'unverified') delete combinedSpecs.hasIntegratedGraphics;
+          else combinedSpecs.hasIntegratedGraphics = capability === 'integrated';
+        }
         merged.push({
           ...detComp,
-          specs: {
-            ...detComp.specs,
-            ...aiMatch.specs,
-            category: detComp.specs.category,
-          } as HardwareComponent['specs'],
+          specs: combinedSpecs as unknown as HardwareComponent['specs'],
           sku: finalSku,
           priceUsd: detComp.priceUsd,
           ...(detComp.imageUrl ? { imageUrl: detComp.imageUrl } : {}),
@@ -304,27 +311,10 @@ export class GeminiHardwareExtractorAdapter implements AiHardwareExtractorPort {
           heightMm: isLiquidAio ? 52 : 155,
         };
       } else if (normalizedSpecs.category === 'CPU') {
-        const identityUpper = `${item.brand || ''} ${name}`.toUpperCase();
-        const isIntel = /\bINTEL\b|\bCORE\b|\bI[3579][-\s]?\d{4}/i.test(identityUpper);
-        if (isIntel && String(normalizedSpecs.socket || '').startsWith('AM')) {
-          const fixedSocket = /ULTRA\s*[579]|285K|265K|245K|1851/i.test(identityUpper)
-            ? 'LGA1851'
-            : /\b(?:I[3579][-\s]?)?1[234]\d{3}|1700/i.test(identityUpper)
-              ? 'LGA1700'
-              : /\b(?:I[3579][-\s]?)?1[01]\d{3}|1200/i.test(identityUpper)
-                ? 'LGA1200'
-                : 'LGA1151';
-          normalizedSpecs = {
-            ...normalizedSpecs,
-            socket: fixedSocket,
-            supportedRam:
-              fixedSocket === 'LGA1851'
-                ? ['DDR5']
-                : fixedSocket === 'LGA1700'
-                  ? ['DDR4', 'DDR5']
-                  : ['DDR4'],
-          };
-        }
+        const capability = getGraphicsCapability(name, specs.hasIntegratedGraphics === false ? false : undefined);
+        normalizedSpecs = { ...normalizedSpecs };
+        if (capability === 'unverified') delete normalizedSpecs.hasIntegratedGraphics;
+        else normalizedSpecs.hasIntegratedGraphics = capability === 'integrated';
       }
 
       const brand = String(item.brand || 'GENERIC').trim();
@@ -438,22 +428,15 @@ export class GeminiHardwareExtractorAdapter implements AiHardwareExtractorPort {
       const stock = 10;
 
       if (category === 'CPU') {
-        const isIntelCpu = /\bINTEL\b|\bCORE\b|\bI[3579][-\s]?\d{4}/i.test(
-          `${brand} ${descUpper}`,
-        );
-        const socket = isIntelCpu
-          ? /ULTRA\s*[579]|285K|265K|245K|1851/i.test(descUpper)
-            ? 'LGA1851'
-            : /\b(?:I[3579][-\s]?)?1[234]\d{3}|1700/i.test(descUpper)
-              ? 'LGA1700'
-              : /\b(?:I[3579][-\s]?)?1[01]\d{3}|1200/i.test(descUpper)
-                ? 'LGA1200'
-                : 'LGA1151'
-          : /AM5|7500F|7600|7700|7800|7900|7950|8400|8500G|8600G|8700G|9600X|9700X|9900X|9950/i.test(
-                descUpper,
-              )
-            ? 'AM5'
-            : 'AM4';
+        const socket = /AM5|7600|7700|8400|8500G|8600G|8700G|9600X|9700X|9900X|9950/i.test(descUpper)
+          ? 'AM5'
+          : /AM4|5700G|5600/i.test(descUpper)
+            ? 'AM4'
+            : /ULTRA\s*[579]|285K|1851/i.test(descUpper)
+              ? 'LGA1851'
+              : /12400|12700|12900|13400|14400|14600|14700|1700/i.test(descUpper)
+                ? 'LGA1700'
+                : 'LGA1151';
 
         const supportedRam: readonly ('DDR4' | 'DDR5')[] =
           socket === 'AM5' || socket === 'LGA1851'
@@ -473,7 +456,7 @@ export class GeminiHardwareExtractorAdapter implements AiHardwareExtractorPort {
         const includesCooler = !/BLISTER|KF|285K|7600X|7700X|9600X|9700X|9900X|9950/i.test(
           `${catHeader} ${descUpper}`,
         );
-        const hasIntegratedGraphics = !/KF|\d{4}F\b/i.test(descUpper);
+        const graphicsCapability = getGraphicsCapability(desc);
 
         results.push({
           id,
@@ -489,7 +472,9 @@ export class GeminiHardwareExtractorAdapter implements AiHardwareExtractorPort {
             tdpWatts,
             supportedRam,
             includesCooler,
-            hasIntegratedGraphics,
+            ...(graphicsCapability !== 'unverified'
+              ? { hasIntegratedGraphics: graphicsCapability === 'integrated' }
+              : {}),
           },
         });
       } else if (category === 'MOTHERBOARD') {

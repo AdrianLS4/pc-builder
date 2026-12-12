@@ -13,13 +13,15 @@ import type {
   HardwareComponent as BackendHardwareComponent,
   PCBuild as BackendPCBuild,
   SharedBuild as BackendSharedBuild,
-} from '../../backend/src/hardware/domain/entities';
-import type { BuildValidationReport as BackendValidationReport } from '../../backend/src/hardware/domain/ports';
+} from '../../BACKEND/src/hardware/domain/entities';
+import type { BuildValidationReport as BackendValidationReport } from '../../BACKEND/src/hardware/domain/ports';
 import type {
   BuildAiEvaluation as BackendAiEvaluation,
   ComponentCategory as BackendCategory,
-} from '../../backend/src/hardware/domain/value-objects';
+} from '../../BACKEND/src/hardware/domain/value-objects';
 import { supabase } from './supabaseClient';
+import { API_BASE_URL } from './apiConfig';
+import { getGraphicsCapability } from '../../BACKEND/src/hardware/domain/graphics-capability';
 
 const CATEGORY_TO_FRONTEND: Record<BackendCategory, ComponentCategory> = {
   CPU: 'cpu',
@@ -55,38 +57,13 @@ export function mapBackendComponentToUi(dto: BackendHardwareComponent): Componen
 
   switch (specs.category) {
     case 'CPU': {
-      const fullIdentity = `${dto.brand} ${dto.name}`.toUpperCase();
-      const isIntelCpu = /\bINTEL\b|\bCORE\b|\bI[3579][-\s]?\d{4}/i.test(fullIdentity);
-      const isAmdCpu = !isIntelCpu && /\bAMD\b|\bRYZEN\b/i.test(fullIdentity);
-
-      let resolvedSocket = (specs.socket ?? 'AM5') as SocketType;
-      let resolvedSupportedRam = (
-        Array.isArray(specs.supportedRam) ? specs.supportedRam : ['DDR5']
-      ).filter((r): r is RamType => r === 'DDR4' || r === 'DDR5');
-
-      // Sanitize legacy/misclassified DB rows where an Intel CPU got an AMD socket (e.g. i7-7700 -> AM5) or vice versa
-      if (isIntelCpu && String(resolvedSocket).startsWith('AM')) {
-        resolvedSocket = /ULTRA\s*[579]|285K|265K|245K|1851/i.test(fullIdentity)
-          ? 'LGA1851'
-          : /\b(?:I[3579][-\s]?)?1[234]\d{3}|1700/i.test(fullIdentity)
-            ? 'LGA1700'
-            : /\b(?:I[3579][-\s]?)?1[01]\d{3}|1200/i.test(fullIdentity)
-              ? 'LGA1200'
-              : 'LGA1151';
-        resolvedSupportedRam =
-          resolvedSocket === 'LGA1851'
-            ? ['DDR5']
-            : resolvedSocket === 'LGA1700'
-              ? ['DDR4', 'DDR5']
-              : ['DDR4'];
-      } else if (isAmdCpu && String(resolvedSocket).startsWith('LGA')) {
-        resolvedSocket = /AM5|\b[789]\d{3}/i.test(fullIdentity) ? 'AM5' : 'AM4';
-        resolvedSupportedRam = resolvedSocket === 'AM5' ? ['DDR5'] : ['DDR4'];
-      }
-
-      uiSpecs.socket = resolvedSocket;
-      uiSpecs.ramType = (resolvedSupportedRam[0] ?? 'DDR5') as RamType;
-      uiSpecs.supportedRam = resolvedSupportedRam;
+      uiSpecs.hasIntegratedGraphics = getGraphicsCapability(dto.name, specs.hasIntegratedGraphics) === 'integrated';
+      const supportedRam = Array.isArray(specs.supportedRam) ? specs.supportedRam : ['DDR5'];
+      uiSpecs.socket = (specs.socket ?? 'AM5') as SocketType;
+      uiSpecs.ramType = (supportedRam[0] ?? 'DDR5') as RamType;
+      uiSpecs.supportedRam = supportedRam.filter(
+        (ram): ram is RamType => ram === 'DDR4' || ram === 'DDR5',
+      );
       uiSpecs.tdpWatts = specs.tdpWatts ?? 65;
       summaryParts.push(`Socket ${uiSpecs.socket}`, `${uiSpecs.tdpWatts}W TDP`);
       break;
@@ -95,7 +72,7 @@ export function mapBackendComponentToUi(dto: BackendHardwareComponent): Componen
       uiSpecs.socket = (specs.socket ?? 'AM5') as SocketType;
       uiSpecs.ramType = (specs.ramStandard ?? 'DDR5') as RamType;
       uiSpecs.ramSlots = specs.ramSlots ?? 4;
-      if (typeof specs.maxRamGb === 'number') uiSpecs.maxRamGb = specs.maxRamGb;
+      uiSpecs.maxRamGb = specs.maxRamGb;
       uiSpecs.formFactor = (specs.formFactor === 'E-ATX' ? 'ATX' : (specs.formFactor ?? 'ATX')) as FormFactor;
       uiSpecs.tdpWatts = specs.tdpWatts ?? 35;
       summaryParts.push(`${uiSpecs.socket}`, `${specs.formFactor ?? 'ATX'}`, `${uiSpecs.ramType}`);
@@ -104,9 +81,9 @@ export function mapBackendComponentToUi(dto: BackendHardwareComponent): Componen
       const modulesCount = specs.modulesCount ?? 1;
       const capPerModule = specs.capacityPerModuleGb ?? 16;
       uiSpecs.ramType = (specs.standard ?? 'DDR5') as RamType;
-      uiSpecs.modulesCount = modulesCount;
       uiSpecs.speedMhz = specs.speedMhz ?? 5200;
       uiSpecs.capacityGB = modulesCount * capPerModule;
+      uiSpecs.modulesCount = modulesCount;
       uiSpecs.tdpWatts = specs.tdpWatts ?? 10;
       summaryParts.push(
         `${modulesCount}x${capPerModule}GB ${uiSpecs.ramType}-${uiSpecs.speedMhz}`,
@@ -139,19 +116,15 @@ export function mapBackendComponentToUi(dto: BackendHardwareComponent): Componen
         (f): f is FormFactor => f === 'ATX' || f === 'Micro-ATX' || f === 'Mini-ITX',
       );
       uiSpecs.maxGpuLengthMm = specs.maxGpuLengthMm ?? 360;
-      if (typeof specs.maxCoolerHeightMm === 'number') {
-        uiSpecs.maxCoolerHeightMm = specs.maxCoolerHeightMm;
-      }
+      uiSpecs.maxCoolerHeightMm = specs.maxCoolerHeightMm;
       summaryParts.push(`Max GPU ${uiSpecs.maxGpuLengthMm}mm`);
       break;
     }
     case 'COOLER':
       uiSpecs.coolerType = specs.isLiquidAio ? 'AIO Liquid 240mm' : 'Air Tower';
-      uiSpecs.isLiquidAio = Boolean(specs.isLiquidAio);
-      if (typeof specs.heightMm === 'number') uiSpecs.coolerHeightMm = specs.heightMm;
-      if (Array.isArray(specs.supportedSockets) && specs.supportedSockets.length > 0) {
-        uiSpecs.supportedSockets = [...specs.supportedSockets];
-      }
+      uiSpecs.isLiquidAio = specs.isLiquidAio;
+      uiSpecs.coolerHeightMm = specs.heightMm;
+      uiSpecs.supportedSockets = [...specs.supportedSockets];
       uiSpecs.tdpWatts = specs.tdpWatts ?? 10;
       summaryParts.push(
         specs.isLiquidAio ? 'Refrigeración Líquida AIO' : `Torre ${specs.heightMm ?? 155}mm`,
@@ -284,10 +257,6 @@ export function mapUiBuildToUpdatePayload(
   };
 }
 
-const API_BASE_URL =
-  (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-    ?.VITE_BACKEND_API_URL ?? 'http://127.0.0.1:8787/api/v1';
-
 export interface WizardTitleItem {
   id: string;
   badge_superior: string;
@@ -299,21 +268,26 @@ export interface WizardTitleItem {
 
 export const hardwareApiClient = {
   async fetchCatalog(): Promise<ComponentItem[]> {
+    let backendError: Error | null = null;
     try {
       const response = await fetch(`${API_BASE_URL}/hardware/catalog`);
-      if (response.ok) {
-        const body = (await response.json()) as { data: BackendHardwareComponent[] };
-        if (Array.isArray(body.data) && body.data.length > 0) {
-          return body.data.flatMap((item) => {
-            try {
-              return [mapBackendComponentToUi(item)];
-            } catch {
-              return [];
-            }
-          });
-        }
+      if (!response.ok) throw new Error(`Worker HTTP ${response.status}`);
+      if (!response.headers.get('content-type')?.includes('application/json')) {
+        throw new Error('La ruta del catálogo devolvió HTML en vez de JSON; revisá el proxy del Worker.');
       }
-    } catch {
+      const body = (await response.json()) as { data?: BackendHardwareComponent[] };
+      if (!Array.isArray(body.data)) throw new Error('Respuesta del catálogo sin data[].');
+      const mapped = body.data.flatMap((item) => {
+        try {
+          return [mapBackendComponentToUi(item)];
+        } catch {
+          return [];
+        }
+      });
+      if (mapped.length === 0) throw new Error('El Worker devolvió un catálogo vacío o inválido.');
+      return mapped;
+    } catch (error) {
+      backendError = error instanceof Error ? error : new Error(String(error));
       // Fallback directo a lectura de Supabase si el Worker local no está activo
     }
 
@@ -323,10 +297,10 @@ export const hardwareApiClient = {
       .order('price_usd', { ascending: true });
 
     if (error || !data) {
-      throw new Error(error?.message || 'Error al cargar el catálogo desde Supabase.');
+      throw new Error(`${backendError?.message ?? 'Worker no disponible'}. Supabase: ${error?.message ?? 'sin respuesta'}.`);
     }
 
-    return data.flatMap((row) => {
+    const mapped = data.flatMap((row) => {
       try {
         const entity: BackendHardwareComponent = {
           id: String(row.id),
@@ -343,6 +317,10 @@ export const hardwareApiClient = {
         return [];
       }
     });
+    if (mapped.length === 0) {
+      throw new Error(`${backendError?.message ?? 'Worker no disponible'}. Supabase no devolvió componentes válidos.`);
+    }
+    return mapped;
   },
 
   async validateBuild(build: BuildConfiguration): Promise<CompatibilityReport> {
