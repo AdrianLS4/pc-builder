@@ -1,9 +1,20 @@
-import React, { useState, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FileSpreadsheet, Plus } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useNotifications } from '../../context/NotificationContext';
 import { supabase } from '../../services/supabaseClient';
 import { ComponentItem } from '../../types/pcBuilder';
 import { soundEffects } from '../../utils/soundEffects';
 import { API_BASE_URL } from '../../services/apiConfig';
+import {
+  AdminArticleMutationPayload,
+  AdminArticleRecord,
+  AdminCategory,
+  CATEGORY_SPEC_DEFAULTS,
+} from '../admin/articleFormSchema';
+import { ArticlesDataTable } from '../admin/ArticlesDataTable';
+import { ArticleEditorView } from '../admin/ArticleEditorView';
+import { DeleteArticleDialog } from '../admin/DeleteArticleDialog';
 
 interface AdminArticlesPageProps {
   catalog: ComponentItem[];
@@ -96,10 +107,21 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
   onRefreshCatalog,
 }) => {
   const { session } = useAuth();
-  const [searchTerm, setSearchTerm] = useState<string>('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const { notify } = useNotifications();
+  const [adminArticles, setAdminArticles] = useState<AdminArticleRecord[]>([]);
+  const [isLoadingArticles, setIsLoadingArticles] = useState<boolean>(true);
   const [showImportSection, setShowImportSection] = useState<boolean>(false);
   const [excelFile, setExcelFile] = useState<File | null>(null);
+
+  // Estados de CRUD (Crear / Editar en vista dedicada / Eliminar / Stock rápido)
+  const [activeView, setActiveView] = useState<'list' | 'editor'>('list');
+  const [editingArticle, setEditingArticle] = useState<AdminArticleRecord | null>(null);
+  const [isSavingArticle, setIsSavingArticle] = useState<boolean>(false);
+  const [formServerError, setFormServerError] = useState<string | null>(null);
+  const [deletingArticle, setDeletingArticle] = useState<AdminArticleRecord | null>(null);
+  const [isDeletingArticle, setIsDeletingArticle] = useState<boolean>(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [updatingStockId, setUpdatingStockId] = useState<string | null>(null);
 
   // Estados de Análisis y Staging
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
@@ -113,7 +135,7 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
   const [showConfirmCancelModal, setShowConfirmCancelModal] = useState<boolean>(false);
 
   // Estados para Edición de Imagen de Componentes
-  const [editingImageItem, setEditingImageItem] = useState<ComponentItem | null>(null);
+  const [editingImageItem, setEditingImageItem] = useState<AdminArticleRecord | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
   const [directImageUrl, setDirectImageUrl] = useState<string>('');
@@ -122,44 +144,213 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
   const [imageActionError, setImageActionError] = useState<string | null>(null);
   const imageFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Resultado final y errores
-  const [commitSuccess, setCommitSuccess] = useState<{
-    upsertedCount: number;
-    newCount: number;
-    modifiedCount: number;
-    skippedUnchangedCount: number;
-  } | null>(null);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const fallbackArticles = useMemo<AdminArticleRecord[]>(
+    () =>
+      catalog.map((item) => {
+        const upperCategory = item.category.toUpperCase() as AdminCategory;
+        return {
+          id: item.id,
+          sku: item.id,
+          name: item.name,
+          brand: item.brand,
+          priceUsd: item.priceUSD,
+          stock: 1,
+          ...(item.stillImage ? { imageUrl: item.stillImage } : {}),
+          specs: {
+            ...CATEGORY_SPEC_DEFAULTS[upperCategory],
+            category: upperCategory,
+          },
+        };
+      }),
+    [catalog],
+  );
 
-  const categories = [
-    { id: 'all', label: 'Todos' },
-    { id: 'cpu', label: 'CPU' },
-    { id: 'motherboard', label: 'Motherboard' },
-    { id: 'gpu', label: 'GPU' },
-    { id: 'ram', label: 'RAM' },
-    { id: 'storage', label: 'Storage' },
-    { id: 'cooler', label: 'Cooler' },
-    { id: 'psu', label: 'Fuente' },
-    { id: 'case', label: 'Chasis' },
-  ];
+  const loadAdminArticles = useCallback(async () => {
+    setIsLoadingArticles(true);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 6000);
+    try {
+      if (session?.access_token) {
+        const res = await fetch(`${API_BASE_URL}/admin/catalog/components`, {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          const json = (await res.json()) as { data?: AdminArticleRecord[] };
+          if (Array.isArray(json.data)) {
+            setAdminArticles(json.data);
+            return;
+          }
+        }
+      }
+      setAdminArticles(fallbackArticles);
+    } catch {
+      setAdminArticles(fallbackArticles);
+    } finally {
+      window.clearTimeout(timeoutId);
+      setIsLoadingArticles(false);
+    }
+  }, [fallbackArticles, session?.access_token]);
 
-  const filteredCatalog = catalog.filter((item) => {
-    const matchesCategory =
-      selectedCategory === 'all' || item.category === selectedCategory;
-    const term = searchTerm.toLowerCase();
-    const matchesSearch =
-      !searchTerm ||
-      item.name.toLowerCase().includes(term) ||
-      item.brand.toLowerCase().includes(term) ||
-      item.id.toLowerCase().includes(term);
-    return matchesCategory && matchesSearch;
-  });
+  useEffect(() => {
+    void loadAdminArticles();
+  }, [loadAdminArticles]);
+
+  const displayedArticles = adminArticles.length > 0 ? adminArticles : fallbackArticles;
+
+  const inventoryMetrics = useMemo(() => {
+    const total = displayedArticles.length;
+    const inStock = displayedArticles.filter((a) => a.stock > 0).length;
+    const outOfStock = total - inStock;
+    const totalValue = displayedArticles.reduce((acc, a) => acc + a.priceUsd * a.stock, 0);
+    return { total, inStock, outOfStock, totalValue };
+  }, [displayedArticles]);
+
+  const handleOpenCreateModal = () => {
+    soundEffects.playClick();
+    setEditingArticle(null);
+    setFormServerError(null);
+    setActiveView('editor');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenEditModal = (article: AdminArticleRecord) => {
+    soundEffects.playClick();
+    setEditingArticle(article);
+    setFormServerError(null);
+    setActiveView('editor');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSaveArticle = async (
+    payload: AdminArticleMutationPayload,
+    editingId: string | null,
+  ) => {
+    if (!session?.access_token) {
+      setFormServerError('Tu sesión expiró. Volvé a iniciar sesión.');
+      return;
+    }
+
+    setIsSavingArticle(true);
+    setFormServerError(null);
+
+    try {
+      const endpoint = editingId
+        ? `${API_BASE_URL}/admin/catalog/components/${editingId}`
+        : `${API_BASE_URL}/admin/catalog/components`;
+      const method = editingId ? 'PATCH' : 'POST';
+
+      const response = await fetch(endpoint, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const json = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        throw new Error(json.error || 'No se pudo guardar el artículo.');
+      }
+
+      soundEffects.playSuccessChime();
+      setActiveView('list');
+      setEditingArticle(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      await Promise.all([loadAdminArticles(), onRefreshCatalog()]);
+      notify({
+        role: 'catalog',
+        variant: 'success',
+        title: editingId ? 'Artículo actualizado' : 'Artículo creado',
+        description: `"${payload.name}" guardado en el catálogo.`,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error al guardar el artículo.';
+      setFormServerError(msg);
+      notify({
+        role: 'catalog',
+        variant: 'error',
+        title: 'No se pudo guardar',
+        description: msg,
+      });
+    } finally {
+      setIsSavingArticle(false);
+    }
+  };
+
+  const handleAdjustStock = async (article: AdminArticleRecord, delta: number) => {
+    if (!session?.access_token) return;
+    const nextStock = Math.max(0, article.stock + delta);
+    if (nextStock === article.stock) return;
+
+    setUpdatingStockId(article.id);
+    soundEffects.playClick();
+    try {
+      const response = await fetch(`${API_BASE_URL}/admin/catalog/components/${article.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ stock: nextStock }),
+      });
+
+      if (!response.ok) return;
+      setAdminArticles((prev) =>
+        prev.map((item) => (item.id === article.id ? { ...item, stock: nextStock } : item)),
+      );
+      await onRefreshCatalog();
+    } finally {
+      setUpdatingStockId(null);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingArticle || !session?.access_token) return;
+    setIsDeletingArticle(true);
+    setDeleteError(null);
+
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/admin/catalog/components/${deletingArticle.id}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        },
+      );
+      const json = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        throw new Error(json.error || 'No se pudo eliminar el artículo.');
+      }
+
+      const deletedName = deletingArticle.name;
+      soundEffects.playClick();
+      setDeletingArticle(null);
+      await Promise.all([loadAdminArticles(), onRefreshCatalog()]);
+      notify({
+        role: 'catalog',
+        variant: 'info',
+        title: 'Artículo eliminado',
+        description: `"${deletedName}" fue quitado del catálogo.`,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error al eliminar el artículo.';
+      setDeleteError(msg);
+      notify({
+        role: 'catalog',
+        variant: 'error',
+        title: 'No se pudo eliminar',
+        description: msg,
+      });
+    } finally {
+      setIsDeletingArticle(false);
+    }
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       setExcelFile(e.target.files[0]);
-      setUploadError(null);
-      setCommitSuccess(null);
     }
   };
 
@@ -174,8 +365,6 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
     if (!excelFile || !session?.access_token) return;
 
     setIsAnalyzing(true);
-    setUploadError(null);
-    setCommitSuccess(null);
     setAnalysisResult(null);
     setExpandedSkus({});
     soundEffects.playClick();
@@ -202,10 +391,20 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
         (json.data?.summary?.newCount ?? 0) + (json.data?.summary?.modifiedCount ?? 0) > 0;
       setStagingFilter(hasActionable ? 'ACTIONABLE' : 'ALL');
       soundEffects.playSuccessChime();
+      notify({
+        role: 'catalog',
+        variant: 'info',
+        title: 'Excel analizado',
+        description: `${json.data?.summary?.newCount ?? 0} nuevos y ${json.data?.summary?.modifiedCount ?? 0} modificados listos para revisar.`,
+      });
     } catch (err) {
-      setUploadError(
-        err instanceof Error ? err.message : 'Error desconocido al analizar el Excel.',
-      );
+      notify({
+        role: 'catalog',
+        variant: 'error',
+        title: 'Error al analizar Excel',
+        description:
+          err instanceof Error ? err.message : 'Error desconocido al analizar el Excel.',
+      });
     } finally {
       setIsAnalyzing(false);
     }
@@ -219,7 +418,6 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
       .map((item) => item.component);
 
     setIsCommitting(true);
-    setUploadError(null);
     soundEffects.playClick();
 
     try {
@@ -240,14 +438,23 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
       setShowConfirmSaveModal(false);
       setAnalysisResult(null);
       setExcelFile(null);
-      setCommitSuccess(json.data);
       soundEffects.playSuccessChime();
-      await onRefreshCatalog();
+      await Promise.all([loadAdminArticles(), onRefreshCatalog()]);
+      notify({
+        role: 'catalog',
+        variant: 'success',
+        title: 'Importación completada',
+        description: `${json.data.upsertedCount} actualizados (${json.data.newCount} nuevos, ${json.data.modifiedCount} modificados, ${json.data.skippedUnchangedCount} sin cambios).`,
+      });
     } catch (err) {
       setShowConfirmSaveModal(false);
-      setUploadError(
-        err instanceof Error ? err.message : 'Error desconocido al confirmar la importación.',
-      );
+      notify({
+        role: 'catalog',
+        variant: 'error',
+        title: 'Error al confirmar importación',
+        description:
+          err instanceof Error ? err.message : 'Error desconocido al confirmar la importación.',
+      });
     } finally {
       setIsCommitting(false);
     }
@@ -259,15 +466,14 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
     setAnalysisResult(null);
     setExcelFile(null);
     setExpandedSkus({});
-    setUploadError(null);
   };
 
-  const handleOpenImageEdit = (item: ComponentItem) => {
+  const handleOpenImageEdit = (item: AdminArticleRecord) => {
     soundEffects.playClick();
     setEditingImageItem(item);
     setImageFile(null);
-    setImagePreviewUrl(item.stillImage || null);
-    setDirectImageUrl(item.stillImage || '');
+    setImagePreviewUrl(item.imageUrl || null);
+    setDirectImageUrl(item.imageUrl || '');
     setImageMode('upload');
     setImageActionError(null);
   };
@@ -307,9 +513,7 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
           });
 
         if (uploadErr) {
-          throw new Error(
-            `Error al subir a Supabase Storage: ${uploadErr.message}. Asegurate de que el bucket "hardware-images" exista en Supabase Storage y tenga políticas públicas.`,
-          );
+          throw new Error('No pudimos subir la foto. Intentá de nuevo.');
         }
 
         const { data: publicUrlData } = supabase.storage
@@ -363,7 +567,7 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
 
       soundEffects.playSuccessChime();
       setEditingImageItem(null);
-      await onRefreshCatalog();
+      await Promise.all([loadAdminArticles(), onRefreshCatalog()]);
     } catch (err) {
       setImageActionError(
         err instanceof Error ? err.message : 'Error al guardar la imagen del componente.',
@@ -383,30 +587,114 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
       })
     : [];
 
+  const catalogBrands = useMemo(
+    () => displayedArticles.map((a) => a.brand).filter(Boolean),
+    [displayedArticles],
+  );
+
+  const brandImages = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const art of displayedArticles) {
+      const key = art.brand.trim().toLowerCase();
+      if (key && art.imageUrl && !map[key]) {
+        map[key] = art.imageUrl;
+      }
+    }
+    return map;
+  }, [displayedArticles]);
+
+  if (activeView === 'editor') {
+    return (
+      <ArticleEditorView
+        article={editingArticle}
+        catalogBrands={catalogBrands}
+        brandImages={brandImages}
+        isSubmitting={isSavingArticle}
+        serverError={formServerError}
+        onCancel={() => {
+          if (!isSavingArticle) {
+            soundEffects.playClick();
+            setActiveView('list');
+            setEditingArticle(null);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        }}
+        onSubmitPayload={handleSaveArticle}
+      />
+    );
+  }
+
   return (
     <div className="w-full py-8 md:py-12">
       <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-8">
         {/* Cabecera */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#2e2e2e]">
           <div>
-            <span className="text-xs font-mono uppercase tracking-wider text-[#3ecf8e]">
-              Panel de Administración
+            <span className="text-xs font-mono uppercase tracking-wider text-lime-300">
+              Panel de Administración · Mundo IRE
             </span>
             <h1 className="text-2xl sm:text-3xl font-medium text-[#fafafa] tracking-tight mt-1">
-              Catálogo de Artículos ({catalog.length})
+              Gestión de Artículos ({inventoryMetrics.total})
             </h1>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              soundEffects.playClick();
-              setShowImportSection((prev) => !prev);
-            }}
-            className="px-5 py-2.5 rounded-xl bg-[#3ecf8e] hover:bg-[#3ecf8e]/90 text-[#121212] font-semibold text-xs transition-all cursor-pointer flex items-center gap-2 self-start sm:self-auto"
-          >
-            <span>{showImportSection ? 'Cerrar Importador Excel' : 'Importar Catálogo Excel con IA'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={handleOpenCreateModal}
+              className="px-4 py-2.5 rounded-xl bg-[#c5e964] hover:bg-[#d8f685] text-[#17200b] font-bold text-xs transition-all cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <Plus size={15} />
+              <span>Nuevo Artículo</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEffects.playClick();
+                setShowImportSection((prev) => !prev);
+              }}
+              className="px-4 py-2.5 rounded-xl border border-[#333] bg-[#1c1c1c] hover:border-lime-300/40 text-[#e5eee1] font-medium text-xs transition-all cursor-pointer inline-flex items-center gap-2"
+            >
+              <FileSpreadsheet size={14} className="text-lime-300" />
+              <span>{showImportSection ? 'Cerrar Importador' : 'Importar Excel'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* KPIs de Inventario */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="rounded-2xl border border-[#262626] bg-[#161616]/80 p-4">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-[#898989]">
+              Total artículos
+            </span>
+            <p className="mt-1 font-mono text-xl font-semibold text-[#fafafa]">
+              {inventoryMetrics.total}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-[#262626] bg-[#161616]/80 p-4">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-[#898989]">
+              Disponibles
+            </span>
+            <p className="mt-1 font-mono text-xl font-semibold text-emerald-300">
+              {inventoryMetrics.inStock}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-[#262626] bg-[#161616]/80 p-4">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-[#898989]">
+              Agotados
+            </span>
+            <p className="mt-1 font-mono text-xl font-semibold text-amber-300">
+              {inventoryMetrics.outOfStock}
+            </p>
+          </div>
+          {/* <div className="rounded-2xl border border-[#262626] bg-[#161616]/80 p-4">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-[#898989]">
+              Valor stock USD
+            </span>
+            <p className="mt-1 font-mono text-xl font-semibold text-lime-200">
+              ${inventoryMetrics.totalValue.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+            </p>
+          </div> */}
         </div>
 
         {/* Sección de Importación Excel con IA */}
@@ -418,7 +706,7 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
                   Sincronización Masiva desde Excel (.xlsx)
                 </h2>
                 <p className="text-xs text-[#898989] mt-1">
-                  El backend analiza el Excel, detecta especificaciones por IA y genera una vista previa de cambios antes de tocar la base de datos.
+                  Subí tu archivo de Excel y te mostramos los cambios antes de guardarlos en tu catálogo.
                 </p>
               </div>
 
@@ -439,18 +727,6 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
                 </button>
               </div>
             </div>
-
-            {uploadError && (
-              <div className="p-3 rounded-xl bg-red-950/30 border border-red-500/40 text-xs text-red-300">
-                {uploadError}
-              </div>
-            )}
-
-            {commitSuccess && (
-              <div className="p-4 rounded-xl bg-[#1f4b37]/40 border border-[#3ecf8e]/40 text-xs text-[#3ecf8e]">
-                Importación completada: {commitSuccess.upsertedCount} artículos actualizados ({commitSuccess.newCount} nuevos, {commitSuccess.modifiedCount} modificados, {commitSuccess.skippedUnchangedCount} sin cambios).
-              </div>
-            )}
 
             {analysisResult && (
               <div className="space-y-4 pt-2 border-t border-[#242424]">
@@ -598,86 +874,36 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
           </div>
         )}
 
-        {/* Buscador y Filtros del Catálogo */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex flex-wrap gap-2">
-            {categories.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setSelectedCategory(cat.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors ${
-                  selectedCategory === cat.id
-                    ? 'bg-[#3ecf8e] text-[#121212]'
-                    : 'bg-[#181818] text-[#b4b4b4] border border-[#2e2e2e] hover:border-[#393939]'
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
-
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Buscar artículo, marca o ID..."
-            className="w-full md:w-72 px-3.5 py-2 rounded-xl bg-[#181818] border border-[#2e2e2e] text-xs text-[#fafafa] focus:outline-none focus:border-[#3ecf8e]"
-          />
-        </div>
-
-        {/* Tabla Principal del Catálogo */}
-        <div className="border border-[#2e2e2e] rounded-2xl overflow-hidden bg-[#161616]">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#121212] text-[#898989] font-mono text-[11px] uppercase border-b border-[#2e2e2e]">
-                <tr>
-                  <th className="py-3 px-4 w-[72px]">Foto</th>
-                  <th className="py-3 px-4">Nombre</th>
-                  <th className="py-3 px-4">Categoría</th>
-                  <th className="py-3 px-4">Marca</th>
-                  <th className="py-3 px-4 text-right">Precio USD</th>
-                  <th className="py-3 px-4 text-right">Imagen</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#222]">
-                {filteredCatalog.map((item) => (
-                  <tr key={item.id} className="hover:bg-[#1e1e1e]">
-                    <td className="py-3 px-4">
-                      <div className="w-10 h-10 rounded-lg bg-[#121212] border border-[#2e2e2e] flex items-center justify-center overflow-hidden">
-                        {item.stillImage ? (
-                          <img
-                            src={item.stillImage}
-                            alt={item.name}
-                            className="w-full h-full object-contain"
-                          />
-                        ) : (
-                          <span className="text-[10px] font-mono text-[#666]">N/A</span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 text-[#fafafa] font-medium">{item.name}</td>
-                    <td className="py-3 px-4 font-mono text-[#3ecf8e] uppercase">{item.category}</td>
-                    <td className="py-3 px-4 text-[#b4b4b4]">{item.brand}</td>
-                    <td className="py-3 px-4 text-right font-mono text-[#fafafa]">
-                      ${item.priceUSD}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenImageEdit(item)}
-                        className="px-3 py-1.5 rounded-lg bg-[#242424] hover:bg-[#2e2e2e] text-xs text-[#fafafa] border border-[#393939] cursor-pointer"
-                      >
-                        Editar Foto
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        {/* Tabla Administrativa CRUD (@tanstack/react-table) */}
+        <ArticlesDataTable
+          articles={displayedArticles}
+          isLoading={isLoadingArticles}
+          updatingStockId={updatingStockId}
+          onEdit={handleOpenEditModal}
+          onEditImage={handleOpenImageEdit}
+          onDelete={(article) => {
+            soundEffects.playClick();
+            setDeleteError(null);
+            setDeletingArticle(article);
+          }}
+          onAdjustStock={(article, delta) => {
+            void handleAdjustStock(article, delta);
+          }}
+        />
       </div>
+
+      {/* Modal Confirmar Eliminación */}
+      <DeleteArticleDialog
+        article={deletingArticle}
+        isDeleting={isDeletingArticle}
+        error={deleteError}
+        onCancel={() => {
+          if (!isDeletingArticle) setDeletingArticle(null);
+        }}
+        onConfirm={() => {
+          void handleConfirmDelete();
+        }}
+      />
 
       {/* Modal Confirmar Guardado */}
       {showConfirmSaveModal && analysisResult && (
@@ -685,7 +911,7 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
           <div className="bg-[#181818] border border-[#2e2e2e] rounded-2xl p-6 max-w-md w-full space-y-4">
             <h3 className="text-lg font-medium text-[#fafafa]">Confirmar Importación</h3>
             <p className="text-xs text-[#b4b4b4]">
-              Se guardarán {analysisResult.summary.newCount} artículos nuevos y {analysisResult.summary.modifiedCount} actualizaciones de precio/datos en Supabase.
+              Se guardarán {analysisResult.summary.newCount} artículos nuevos y {analysisResult.summary.modifiedCount} cambios en tu catálogo.
             </p>
             <div className="flex justify-end gap-2 pt-2">
               <button

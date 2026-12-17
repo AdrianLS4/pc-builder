@@ -56,14 +56,16 @@ export interface HonoVariables {
 export function buildRequestContainer(
   env: CloudflareBindings,
   useServiceRole = false,
+  geminiApiKeyOverride?: string,
 ): RequestContainer {
+  const effectiveGeminiKey = geminiApiKeyOverride?.trim() || env.GEMINI_API_KEY;
   const supabase = createSupabaseClient(env, useServiceRole);
   const repository = new SupabaseHardwareRepository(supabase);
   const ruleEngine = new GuardianAngelRuleEngine();
 
   const getCatalogQuery = new GetCatalogQuery(repository);
   const validateBuildQuery = new ValidateBuildQuery(repository, ruleEngine);
-  const aiBuildEvaluator = new GeminiBuildEvaluatorAdapter(env.GEMINI_API_KEY);
+  const aiBuildEvaluator = new GeminiBuildEvaluatorAdapter(effectiveGeminiKey);
   const evaluateBuildWithAiQuery = new EvaluateBuildWithAiQuery(
     repository,
     validateBuildQuery,
@@ -84,7 +86,7 @@ export function buildRequestContainer(
 
   const excelCatalogExtractor = new ExcelJsCatalogExtractor();
   const extractCatalogQuery = new ExtractCatalogQuery(excelCatalogExtractor);
-  const aiExtractor = new GeminiHardwareExtractorAdapter(env.GEMINI_API_KEY);
+  const aiExtractor = new GeminiHardwareExtractorAdapter(effectiveGeminiKey);
   const importCatalogExcelCommand = new ImportCatalogExcelCommand(
     excelCatalogExtractor,
     aiExtractor,

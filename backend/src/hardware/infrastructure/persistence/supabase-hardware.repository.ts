@@ -38,6 +38,8 @@ export class SupabaseHardwareRepository implements HardwareRepositoryPort {
 
     if (filter?.category) {
       query = query.eq('category', filter.category);
+    } else if (!filter?.includePeripherals) {
+      query = query.neq('category', 'PERIPHERAL');
     }
     if (filter?.brand) {
       query = query.ilike('brand', filter.brand);
@@ -253,6 +255,78 @@ export class SupabaseHardwareRepository implements HardwareRepositoryPort {
 
     if (error) {
       throw new Error(`Error al actualizar la imagen en Supabase: ${error.message}`);
+    }
+
+    return (data?.length ?? 0) > 0;
+  }
+
+  public async createComponent(
+    component: Omit<HardwareComponent, 'id'>,
+  ): Promise<HardwareComponent> {
+    const { data, error } = await this.supabase
+      .from('hardware_components')
+      .insert({
+        sku: component.sku,
+        name: component.name,
+        brand: component.brand,
+        category: component.specs.category,
+        price_usd: component.priceUsd,
+        stock: component.stock,
+        image_url: component.imageUrl ?? null,
+        specs: component.specs,
+      })
+      .select('*')
+      .single();
+
+    if (error) {
+      throw new Error(`Error al crear artículo en Supabase: ${error.message}`);
+    }
+
+    return this.mapRowToEntity(data as ComponentRow);
+  }
+
+  public async updateComponent(
+    idOrSku: string,
+    updates: Partial<Omit<HardwareComponent, 'id'>>,
+  ): Promise<HardwareComponent | null> {
+    const column = UUID_REGEX.test(idOrSku) ? 'id' : 'sku';
+    const payload: Record<string, unknown> = {};
+
+    if (updates.sku !== undefined) payload.sku = updates.sku;
+    if (updates.name !== undefined) payload.name = updates.name;
+    if (updates.brand !== undefined) payload.brand = updates.brand;
+    if (updates.priceUsd !== undefined) payload.price_usd = updates.priceUsd;
+    if (updates.stock !== undefined) payload.stock = updates.stock;
+    if (updates.imageUrl !== undefined) payload.image_url = updates.imageUrl || null;
+    if (updates.specs !== undefined) {
+      payload.category = updates.specs.category;
+      payload.specs = updates.specs;
+    }
+
+    const { data, error } = await this.supabase
+      .from('hardware_components')
+      .update(payload)
+      .eq(column, idOrSku)
+      .select('*')
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`Error al actualizar artículo en Supabase: ${error.message}`);
+    }
+
+    return data ? this.mapRowToEntity(data as ComponentRow) : null;
+  }
+
+  public async deleteComponent(idOrSku: string): Promise<boolean> {
+    const column = UUID_REGEX.test(idOrSku) ? 'id' : 'sku';
+    const { data, error } = await this.supabase
+      .from('hardware_components')
+      .delete()
+      .eq(column, idOrSku)
+      .select('id');
+
+    if (error) {
+      throw new Error(`Error al eliminar artículo en Supabase: ${error.message}`);
     }
 
     return (data?.length ?? 0) > 0;

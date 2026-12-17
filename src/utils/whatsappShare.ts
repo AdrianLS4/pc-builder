@@ -4,6 +4,19 @@ import { getGraphicsCapability } from '../../BACKEND/src/hardware/domain/graphic
 
 export const SELLER_WHATSAPP_NUMBER = '584241734756';
 
+let activeSellerWhatsappNumber = SELLER_WHATSAPP_NUMBER;
+
+export function setActiveSellerWhatsappNumber(phone: string): void {
+  const digits = phone.replace(/[^\d]/g, '');
+  if (digits.length >= 8 && digits.length <= 15) {
+    activeSellerWhatsappNumber = digits;
+  }
+}
+
+export function getActiveSellerWhatsappNumber(): string {
+  return activeSellerWhatsappNumber;
+}
+
 const WHATSAPP_CATEGORY_ORDER: readonly ComponentCategory[] = [
   'cpu',
   'motherboard',
@@ -85,7 +98,10 @@ export function buildSellerWhatsAppUrl(params: {
   includeAssemblyService: boolean;
   shareUrl: string;
   aiScoreOutOf10?: number | null;
+  sellerPhone?: string;
 }): string {
   const message = buildSellerWhatsAppMessage(params);
-  return `https://wa.me/${SELLER_WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+  const digits = (params.sellerPhone ?? activeSellerWhatsappNumber).replace(/[^\d]/g, '');
+  const phone = digits.length >= 8 ? digits : SELLER_WHATSAPP_NUMBER;
+  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }

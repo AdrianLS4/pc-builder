@@ -12,6 +12,7 @@ export interface CatalogFilter {
   readonly minPriceUsd?: number;
   readonly maxPriceUsd?: number;
   readonly inStockOnly?: boolean;
+  readonly includePeripherals?: boolean;
 }
 
 export interface RawSpreadsheetRow {
@@ -48,6 +49,12 @@ export interface HardwareRepositoryPort {
   ): Promise<SharedBuild | null>;
   findSharedBuildByCode(shareCode: string): Promise<SharedBuild | null>;
   updateComponentImage(idOrSku: string, imageUrl: string): Promise<boolean>;
+  createComponent(component: Omit<HardwareComponent, 'id'>): Promise<HardwareComponent>;
+  updateComponent(
+    idOrSku: string,
+    updates: Partial<Omit<HardwareComponent, 'id'>>,
+  ): Promise<HardwareComponent | null>;
+  deleteComponent(idOrSku: string): Promise<boolean>;
 }
 
 export interface ExtractedCatalogItem {

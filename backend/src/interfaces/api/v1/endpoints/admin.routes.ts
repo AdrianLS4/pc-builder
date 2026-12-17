@@ -1,9 +1,17 @@
 import { Hono } from 'hono';
 import { type AppEnv, requireAdmin, requireAuth } from '../../middlewares/auth.middleware.ts';
+import { adminSettingsRoutes } from './settings.routes.ts';
+import {
+  CreateAdminComponentSchema,
+  UpdateAdminComponentSchema,
+  generateFallbackSku,
+  normalizeAdminComponentSpecs,
+} from '../schemas/admin-component.schema.ts';
 
 export const adminRoutes = new Hono<AppEnv>();
 
 adminRoutes.use('*', requireAuth, requireAdmin);
+adminRoutes.route('/settings', adminSettingsRoutes);
 
 async function extractExcelBuffer(c: any): Promise<ArrayBuffer | { error: string; status: 400 }> {
   const contentType = c.req.header('Content-Type') ?? '';
@@ -95,6 +103,123 @@ adminRoutes.post('/catalog/import-excel', async (c) => {
   const summary = await importCatalogExcelCommand.execute(bufferOrError);
 
   return c.json({ data: summary }, 200);
+});
+
+adminRoutes.get('/catalog/components', async (c) => {
+  const { hardwareRepository } = c.get('container');
+  try {
+    const items = await hardwareRepository.findCatalog({ includePeripherals: true });
+    return c.json({ data: items }, 200);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Error al obtener el catálogo administrativo.';
+    return c.json({ error: message }, 500);
+  }
+});
+
+adminRoutes.post('/catalog/components', async (c) => {
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = CreateAdminComponentSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json(
+      { error: parsed.error.issues[0]?.message ?? 'Datos inválidos para crear el artículo.' },
+      400,
+    );
+  }
+
+  const input = parsed.data;
+  const galleryImages = input.images && input.images.length > 0
+    ? input.images
+    : input.imageUrl
+      ? [input.imageUrl]
+      : undefined;
+  const primaryImageUrl = galleryImages?.[0] ?? (input.imageUrl || undefined);
+  const normalizedSpecs = normalizeAdminComponentSpecs(
+    input.specs.category,
+    input.specs as Record<string, unknown>,
+    galleryImages,
+  );
+
+  const { hardwareRepository } = c.get('container');
+  try {
+    const created = await hardwareRepository.createComponent({
+      sku: input.sku?.trim() || generateFallbackSku(input.brand, input.name),
+      name: input.name,
+      brand: input.brand,
+      priceUsd: input.priceUsd,
+      stock: input.stock,
+      ...(primaryImageUrl ? { imageUrl: primaryImageUrl } : {}),
+      specs: normalizedSpecs,
+    });
+    return c.json({ data: created }, 201);
+  } catch (error) {
+    const rawMsg = error instanceof Error ? error.message : 'Error al crear el artículo.';
+    const message = rawMsg.includes('invalid input value for enum hardware_category')
+      ? 'Falta aplicar la migración 0004_add_peripherals_and_gallery.sql en Supabase para habilitar la categoría PERIPHERAL.'
+      : rawMsg;
+    return c.json({ error: message }, 500);
+  }
+});
+
+adminRoutes.patch('/catalog/components/:id', async (c) => {
+  const componentId = c.req.param('id');
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = UpdateAdminComponentSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json(
+      { error: parsed.error.issues[0]?.message ?? 'Datos inválidos para actualizar el artículo.' },
+      400,
+    );
+  }
+
+  const input = parsed.data;
+  const { hardwareRepository } = c.get('container');
+  const galleryImages = input.images && input.images.length > 0 ? input.images : undefined;
+  const primaryImageUrl = galleryImages?.[0] ?? input.imageUrl;
+
+  try {
+    const updated = await hardwareRepository.updateComponent(componentId, {
+      ...(input.sku !== undefined ? { sku: input.sku } : {}),
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.brand !== undefined ? { brand: input.brand } : {}),
+      ...(input.priceUsd !== undefined ? { priceUsd: input.priceUsd } : {}),
+      ...(input.stock !== undefined ? { stock: input.stock } : {}),
+      ...(primaryImageUrl !== undefined ? { imageUrl: primaryImageUrl ?? '' } : {}),
+      ...(input.specs !== undefined
+        ? {
+            specs: normalizeAdminComponentSpecs(
+              input.specs.category,
+              input.specs as Record<string, unknown>,
+              galleryImages,
+            ),
+          }
+        : {}),
+    });
+
+    if (!updated) {
+      return c.json({ error: 'Artículo no encontrado.' }, 404);
+    }
+
+    return c.json({ data: updated }, 200);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Error al actualizar el artículo.';
+    return c.json({ error: message }, 500);
+  }
+});
+
+adminRoutes.delete('/catalog/components/:id', async (c) => {
+  const componentId = c.req.param('id');
+  const { hardwareRepository } = c.get('container');
+
+  try {
+    const deleted = await hardwareRepository.deleteComponent(componentId);
+    if (!deleted) {
+      return c.json({ error: 'Artículo no encontrado.' }, 404);
+    }
+    return c.json({ data: { success: true, id: componentId } }, 200);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Error al eliminar el artículo.';
+    return c.json({ error: message }, 500);
+  }
 });
 
 adminRoutes.patch('/catalog/components/:id/image', async (c) => {

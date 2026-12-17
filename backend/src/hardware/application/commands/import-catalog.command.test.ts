@@ -40,6 +40,27 @@ function createInMemoryRepo(initial: HardwareComponent[] = []): HardwareReposito
     async updateComponentImage() {
       return true;
     },
+    async createComponent(component) {
+      const created: HardwareComponent = {
+        ...component,
+        id: `test-${store.length + 1}`,
+      };
+      store.push(created);
+      return created;
+    },
+    async updateComponent(idOrSku, updates) {
+      const idx = store.findIndex((c) => c.id === idOrSku || c.sku === idOrSku);
+      if (idx < 0) return null;
+      const updated: HardwareComponent = { ...store[idx]!, ...updates };
+      store[idx] = updated;
+      return updated;
+    },
+    async deleteComponent(idOrSku) {
+      const idx = store.findIndex((c) => c.id === idOrSku || c.sku === idOrSku);
+      if (idx < 0) return false;
+      store.splice(idx, 1);
+      return true;
+    },
   };
 }
 

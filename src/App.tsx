@@ -22,11 +22,24 @@ import { ContactPage } from './components/pages/ContactPage';
 import { LoginPage } from './components/pages/LoginPage';
 import { AdminArticlesPage } from './components/pages/AdminArticlesPage';
 import { SettingsPage } from './components/pages/SettingsPage';
+import { LegalPage } from './components/pages/LegalPage';
+import { CookieConsentBanner } from './components/common/CookieConsentBanner';
 import { WizardPage, wizardStorage } from './components/wizard';
 import { useAuth } from './context/AuthContext';
 import { soundEffects } from './utils/soundEffects';
 import { recentBuildsStorage } from './utils/recentBuildsStorage';
+import {
+  CookieConsentPreferences,
+  loadCookieConsent,
+  saveCookieConsent,
+} from './utils/cookieConsentStorage';
 import { hardwareApiClient } from './services/hardwareApi';
+import {
+  DEFAULT_SITE_SETTINGS,
+  PublicSiteSettings,
+  fetchPublicSiteSettings,
+} from './services/siteSettingsApi';
+import { setActiveSellerWhatsappNumber } from './utils/whatsappShare';
 
 const getInitialPage = (): ActivePage => {
   if (typeof window === 'undefined') return 'home';
@@ -79,6 +92,31 @@ const getInitialPage = (): ActivePage => {
   if (path === '/contact' || path === '/contacto' || hash.includes('contact')) {
     return 'contact';
   }
+  if (
+    path === '/privacidad' ||
+    path === '/privacy' ||
+    path === '/politica-de-privacidad' ||
+    hash.includes('privacidad') ||
+    hash.includes('privacy')
+  ) {
+    return 'privacy';
+  }
+  if (
+    path === '/terminos' ||
+    path === '/terms' ||
+    path === '/terminos-y-condiciones' ||
+    hash.includes('terminos') ||
+    hash.includes('terms')
+  ) {
+    return 'terms';
+  }
+  if (
+    path === '/cookies' ||
+    path === '/politica-de-cookies' ||
+    hash.includes('cookies')
+  ) {
+    return 'cookies';
+  }
   if (path === '/login' || hash.includes('login')) {
     return 'login';
   }
@@ -99,6 +137,9 @@ const pageToPath: Record<ActivePage, string> = {
   summary: '/summary',
   'how-it-works': '/how-it-works',
   contact: '/contact',
+  privacy: '/privacidad',
+  terms: '/terminos',
+  cookies: '/cookies',
   login: '/login',
   admin: '/admin',
   settings: '/settings',
@@ -116,6 +157,25 @@ export default function App() {
   const [includeAssemblyService, setIncludeAssemblyService] = useState<boolean>(false);
   const [targetBudgetUsd, setTargetBudgetUsd] = useState<number | null>(null);
   const [summaryOrigin, setSummaryOrigin] = useState<'wizard' | 'builder'>('builder');
+  const [cookieConsent, setCookieConsent] = useState<CookieConsentPreferences | null>(() =>
+    loadCookieConsent(),
+  );
+  const [isCookieBannerOpen, setIsCookieBannerOpen] = useState<boolean>(
+    () => loadCookieConsent() === null,
+  );
+  const [siteSettings, setSiteSettings] = useState<PublicSiteSettings>(DEFAULT_SITE_SETTINGS);
+
+  useEffect(() => {
+    let active = true;
+    fetchPublicSiteSettings().then((settings) => {
+      if (!active) return;
+      setSiteSettings(settings);
+      setActiveSellerWhatsappNumber(settings.whatsappPhone);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const refreshCatalog = async () => {
     setCatalogLoading(true);
@@ -228,6 +288,7 @@ export default function App() {
 
   // Guardar automáticamente el borrador activo para tolerar recargas de página
   useEffect(() => {
+    if (cookieConsent && !cookieConsent.preferences) return;
     recentBuildsStorage.saveDraft({
       build,
       buildName,
@@ -237,7 +298,7 @@ export default function App() {
       targetBudgetUsd,
       summaryOrigin,
     });
-  }, [build, buildName, includeAssemblyService, sharedCode, sharedAiEvaluation, targetBudgetUsd, summaryOrigin]);
+  }, [build, buildName, includeAssemblyService, sharedCode, sharedAiEvaluation, targetBudgetUsd, summaryOrigin, cookieConsent]);
 
   // Navegación con sincronización de URL en el navegador
   const handleNavigate = (page: ActivePage, overrideShareCode?: string | null) => {
@@ -456,6 +517,14 @@ export default function App() {
           <ContactPage onNavigate={handleNavigate} build={build} />
         )}
 
+        {(activePage === 'privacy' || activePage === 'terms' || activePage === 'cookies') && (
+          <LegalPage
+            section={activePage}
+            onNavigate={handleNavigate}
+            onOpenCookieSettings={() => setIsCookieBannerOpen(true)}
+          />
+        )}
+
         {activePage === 'login' && (
           <LoginPage
             onSuccess={() => handleNavigate('admin')}
@@ -479,7 +548,13 @@ export default function App() {
 
         {activePage === 'settings' && (
           user ? (
-            <SettingsPage />
+            <SettingsPage
+              siteSettings={siteSettings}
+              onSiteSettingsUpdated={(next) => {
+                setSiteSettings(next);
+                setActiveSellerWhatsappNumber(next.whatsappPhone);
+              }}
+            />
           ) : (
             <LoginPage
               onSuccess={() => handleNavigate('settings')}
@@ -490,7 +565,26 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <Footer />
+      <Footer
+        socialLinks={siteSettings.socialLinks}
+        onNavigate={handleNavigate}
+        onOpenCookieSettings={() => setIsCookieBannerOpen(true)}
+      />
+
+      <CookieConsentBanner
+        isOpen={isCookieBannerOpen}
+        initialConsent={cookieConsent}
+        onSave={(nextConsent) => {
+          saveCookieConsent(nextConsent);
+          setCookieConsent(nextConsent);
+          setIsCookieBannerOpen(false);
+        }}
+        onClose={() => setIsCookieBannerOpen(false)}
+        onViewPolicy={() => {
+          setIsCookieBannerOpen(false);
+          handleNavigate('cookies');
+        }}
+      />
     </div>
   );
 }

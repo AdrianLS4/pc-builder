@@ -1,6 +1,8 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
+import { buildRequestContainer } from '../../dependencies.ts';
 import type { AppEnv } from '../../middlewares/auth.middleware.ts';
+import { resolveEffectiveGeminiApiKey } from './settings.routes.ts';
 import {
   BuildSelectionRequestSchema,
   CatalogQuerySchema,
@@ -54,7 +56,8 @@ hardwareRoutes.post(
   zValidator('json', BuildSelectionRequestSchema),
   async (c) => {
     const payload = c.req.valid('json');
-    const { evaluateBuildWithAiQuery } = c.get('container');
+    const activeGeminiKey = await resolveEffectiveGeminiApiKey(c.env);
+    const { evaluateBuildWithAiQuery } = buildRequestContainer(c.env, false, activeGeminiKey);
     const result = await evaluateBuildWithAiQuery.execute({
       name: payload.name,
       includeAssemblyService: payload.includeAssemblyService,
@@ -80,7 +83,8 @@ hardwareRoutes.post(
   zValidator('json', WizardTitlesRequestSchema),
   async (c) => {
     const { builds, userAnswers } = c.req.valid('json');
-    const { aiBuildEvaluator } = c.get('container');
+    const activeGeminiKey = await resolveEffectiveGeminiApiKey(c.env);
+    const { aiBuildEvaluator } = buildRequestContainer(c.env, false, activeGeminiKey);
     const titles = await aiBuildEvaluator.generateMarketingTitles(builds, userAnswers);
     return c.json({ data: titles });
   },
@@ -91,7 +95,8 @@ hardwareRoutes.post(
   zValidator('json', BuildSelectionRequestSchema),
   async (c) => {
     const payload = c.req.valid('json');
-    const { shareBuildCommand } = c.get('container');
+    const activeGeminiKey = await resolveEffectiveGeminiApiKey(c.env);
+    const { shareBuildCommand } = buildRequestContainer(c.env, false, activeGeminiKey);
     const result = await shareBuildCommand.execute({
       name: payload.name,
       includeAssemblyService: payload.includeAssemblyService,
@@ -130,7 +135,8 @@ hardwareRoutes.patch(
   async (c) => {
     const code = c.req.param('code');
     const payload = c.req.valid('json');
-    const { updateSharedBuildCommand } = c.get('container');
+    const activeGeminiKey = await resolveEffectiveGeminiApiKey(c.env);
+    const { updateSharedBuildCommand } = buildRequestContainer(c.env, false, activeGeminiKey);
 
     const updated = await updateSharedBuildCommand.execute({
       shareCode: code,
