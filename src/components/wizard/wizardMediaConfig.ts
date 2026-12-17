@@ -43,35 +43,35 @@ export const WIZARD_MEDIA_ASSETS: WizardMediaAssets = {
     },
   },
 
-  // PASO 3: Imágenes de Tareas Específicas (Enchufe listo para imágenes Banana)
+  // PASO 3: Imágenes de Tareas Específicas
   workloadImages: {
     '1080p_competitive': {
-      src: '/assets/wizard/workloads/esports-1080p.webp',
+      src: '/assets/img_wizard/usabilidad/sport.webp',
       kind: 'image',
       alt: 'Setup competitivo eSports 1080p +144Hz',
     },
     '1440p_ultra': {
-      src: '/assets/wizard/workloads/aaa-1440p-4k.webp',
+      src: '/assets/img_wizard/usabilidad/games_AAA.webp',
       kind: 'image',
       alt: 'Gráficos cinematográficos AAA en 1440p y 4K Ultra',
     },
     streaming: {
-      src: '/assets/wizard/workloads/streaming-obs.webp',
+      src: '/assets/img_wizard/usabilidad/streaming.webp',
       kind: 'image',
       alt: 'Estación de streaming y transmisión OBS en vivo',
     },
     video_4k: {
-      src: '/assets/wizard/workloads/video-render-3d.webp',
+      src: '/assets/img_wizard/usabilidad/video_edit.webp',
       kind: 'image',
       alt: 'Edición de video 4K y renderizado 3D',
     },
     dev_docker: {
-      src: '/assets/wizard/workloads/coding-docker-ai.webp',
+      src: '/assets/img_wizard/usabilidad/codigo.webp',
       kind: 'image',
       alt: 'Entorno de desarrollo, contenedores Docker y máquinas virtuales',
     },
     office_light: {
-      src: '/assets/wizard/workloads/office-productivity.webp',
+      src: '/assets/img_wizard/usabilidad/oficina.webp',
       kind: 'image',
       alt: 'Productividad de oficina y navegación rápida',
     },
@@ -96,20 +96,20 @@ export const WIZARD_MEDIA_ASSETS: WizardMediaAssets = {
     },
   },
 
-  // PASO 5: Imágenes / Logos de Marca de Procesador
+  // PASO 5: Imágenes de Marca de Procesador
   cpuBrandLogos: {
     any: {
-      src: '/assets/wizard/brands/cpu-vs-balanced.webp',
+      src: '/assets/img_wizard/preferencias/sin_preferencia.webp',
       kind: 'image',
       alt: 'Comparativa equilibrada AMD Ryzen e Intel Core',
     },
     amd: {
-      src: '/assets/wizard/brands/amd-ryzen-logo.webp',
+      src: '/assets/img_wizard/preferencias/amd.webp',
       kind: 'image',
       alt: 'Procesadores AMD Ryzen',
     },
     intel: {
-      src: '/assets/wizard/brands/intel-core-logo.webp',
+      src: '/assets/img_wizard/preferencias/intel.webp',
       kind: 'image',
       alt: 'Procesadores Intel Core',
     },

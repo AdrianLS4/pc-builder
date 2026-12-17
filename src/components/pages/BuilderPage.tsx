@@ -18,6 +18,7 @@ import {
 } from '../../utils/compatibilityEngine';
 import { SummaryPage } from './SummaryPage';
 import { ComponentSelect } from '../builder/ComponentSelect';
+import { AnnotationText } from '../annotation-text';
 import { soundEffects } from '../../utils/soundEffects';
 import { hardwareApiClient } from '../../services/hardwareApi';
 import { RecentBuildsDropdown } from '../common/RecentBuildsDropdown';
@@ -237,6 +238,11 @@ export const BuilderPage: React.FC<BuilderPageProps> = ({
       const el = document.getElementById(`builder-select-${category}`);
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 60);
+  };
+
+  const goToWizard = () => {
+    onNavigate('wizard');
+    soundEffects.playClick();
   };
 
   const handleShareBuild = async () => {
@@ -472,7 +478,26 @@ export const BuilderPage: React.FC<BuilderPageProps> = ({
             </div>
           </div>
 
-          <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
+          <div className="flex w-full flex-wrap items-center gap-4 sm:w-auto sm:shrink-0">
+            <div className="wizard-callout text-[13px] text-[#dce4cf] lg:text-[15px]">
+              <span>¿Sin experiencia?</span>
+              <button
+                type="button"
+                onClick={goToWizard}
+                aria-label="¿Sin experiencia? Asistente guiado"
+                className="wizard-link-word rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-300/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#121212]"
+              >
+                <AnnotationText
+                  type="underline"
+                  color="#d5f566"
+                  delay={0.25}
+                  duration={0.55}
+                  strokeWidth={2.2}
+                >
+                  Asistente guiado
+                </AnnotationText>
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => {
@@ -502,6 +527,25 @@ export const BuilderPage: React.FC<BuilderPageProps> = ({
         </header>
 
         <section className="relative z-20 mx-auto w-full max-w-[1100px] rounded-3xl bg-[#181818]/60 p-3.5 sm:p-5 lg:p-6">
+            <div className="wizard-callout mb-5 w-full text-sm text-[#dce4cf] md:hidden">
+              <span>¿No sabés qué elegir?</span>
+              <button
+                type="button"
+                onClick={goToWizard}
+                aria-label="¿No sabés qué elegir? Usá el asistente guiado"
+                className="wizard-link-word rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-300/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#181818]"
+              >
+                <AnnotationText
+                  type="underline"
+                  color="#bef264"
+                  delay={0.25}
+                  duration={0.55}
+                  strokeWidth={2.2}
+                >
+                  Usá el asistente guiado
+                </AnnotationText>
+              </button>
+            </div>
             <div
               aria-live="polite"
               className={`mb-5 hidden flex-col gap-3 rounded-2xl border px-3.5 py-3 md:flex md:flex-row md:items-center md:justify-between md:px-4 ${

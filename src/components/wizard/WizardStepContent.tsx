@@ -614,11 +614,11 @@ export const WizardStepContent: React.FC<WizardStepContentProps> = ({
                     {active && <span className="text-[#3ecf8e] text-xs font-bold">✓</span>}
                   </div>
 
-                  <div className="w-full h-24 rounded-xl bg-[#111111] border border-[#242424] overflow-hidden flex items-center justify-center p-3">
+                  <div className="w-full aspect-video rounded-xl bg-[#111111] border border-[#242424] overflow-hidden">
                     <WizardMediaSlotRenderer
                       slot={logoSlot}
-                      className="w-full h-full flex items-center justify-center"
-                      mediaClassName="max-h-full max-w-full object-contain"
+                      className="w-full h-full"
+                      mediaClassName="w-full h-full object-cover object-top"
                       fallbackLabel={b.title}
                     />
                   </div>

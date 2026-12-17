@@ -113,6 +113,9 @@ export type ActivePage =
   | 'guide'
   | 'summary'
   | 'contact'
+  | 'privacy'
+  | 'terms'
+  | 'cookies'
   | 'login'
   | 'admin'
   | 'settings';

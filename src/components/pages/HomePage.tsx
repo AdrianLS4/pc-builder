@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowRight, ChevronDown, Zap } from 'lucide-react';
 import { ActivePage, BuildConfiguration } from '../../types/pcBuilder';
 import { soundEffects } from '../../utils/soundEffects';
+import { AnnotationText } from '../annotation-text';
 
 interface HomePageProps {
   onNavigate: (page: ActivePage) => void;
@@ -71,6 +72,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
     onNavigate('builder');
   };
 
+  const startWizard = () => {
+    soundEffects.playClick();
+    onNavigate('wizard');
+  };
+
   return (
     <div className="welcome-page">
       <section className="welcome-hero" aria-labelledby="welcome-title">
@@ -128,6 +134,26 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               <span>CONFIGURAR MI PC</span>
               <span className="welcome-cta-arrow"><ArrowRight size={22} aria-hidden="true" /></span>
             </button>
+            <div className="wizard-callout welcome-wizard-callout">
+              <span>¿Sin experiencia en hardware?</span>
+              <button
+                className="wizard-link-word od-focus"
+                type="button"
+                aria-label="¿Sin experiencia en hardware? Usa el asistente guiado"
+                onClick={startWizard}
+              >
+                <AnnotationText
+                  type="box"
+                  color="#c9ed66"
+                  delay={0.35}
+                  duration={0.65}
+                  strokeWidth={2}
+                  padding={6}
+                >
+                  Usa el asistente guiado
+                </AnnotationText>
+              </button>
+            </div>
             <span className="welcome-action-note">⚡ 100% compatible · Envío seguro</span>
           </div>
         </div>

@@ -90,11 +90,24 @@ body::before {
 .od-pulse { animation: od-pulse-ring 2.2s ease-out infinite; }
 .od-glow { animation: od-glow 2.4s ease-in-out infinite; }
 
+@keyframes field-bong {
+  0%   { transform: translateX(0) scale(1); }
+  20%  { transform: translateX(-5px) scale(1.015); }
+  45%  { transform: translateX(5px) scale(0.99); }
+  70%  { transform: translateX(-3px) scale(1.008); }
+  88%  { transform: translateX(2px) scale(1); }
+  100% { transform: translateX(0) scale(1); }
+}
+
+.field-bong {
+  animation: field-bong 380ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .od-rise { animation: none; }
   .od-press { transition: none; }
   .od-press:active { transform: none; }
-  .od-pulse, .od-glow { animation: none; }
+  .od-pulse, .od-glow, .field-bong { animation: none; }
 }
 
 /* Welcome: escena espacial y carrusel de ensambles */
@@ -242,6 +255,34 @@ body::before {
 .welcome-cta { border-color: #e4f8a9; background: linear-gradient(110deg, #e8fa9c, #b9e345 58%, #8cba25); color: #171d0b; box-shadow: 0 0 0 7px rgba(178,225,48,.1), 0 15px 45px rgba(114,155,24,.38), inset 0 1px rgba(255,255,255,.75); }
 .welcome-cta:hover { box-shadow: 0 0 0 9px rgba(178,225,48,.14), 0 20px 55px rgba(114,155,24,.5); }
 .welcome-cta-arrow { background: rgba(29,42,6,.16); }
+@keyframes wizard-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+.wizard-callout {
+  display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px;
+  animation: wizard-float 3.6s ease-in-out infinite;
+}
+.wizard-callout:has(.wizard-link-word:hover) { animation-play-state: paused; }
+.welcome-wizard-callout {
+  max-width: calc(100% - 28px); margin-top: 20px;
+  color: #dce4cf; font: 500 clamp(14px, 1.35vw, 17px)/1.5 'Plus Jakarta Sans', var(--font-sans);
+}
+.wizard-link-word {
+  display: inline-block; border: 0; background: transparent; padding: 0;
+  color: #e8fa9c; font-weight: 600; cursor: pointer;
+  transition: color .2s ease, transform .2s ease, filter .2s ease;
+}
+.wizard-link-word:hover {
+  color: #ffffff;
+  transform: scale(1.04);
+  filter: drop-shadow(0 0 10px rgba(201, 237, 102, 0.45));
+}
+@media (prefers-reduced-motion: reduce) {
+  .wizard-callout { animation: none; }
+  .wizard-link-word { transition: none; }
+  .wizard-link-word:hover { transform: none; }
+}
 .welcome-action-note { color: #a8b09c; }
 .welcome-action-note svg { color: #c9ed66; }
 .welcome-scroll-hint { color: #848e75; }
@@ -310,7 +351,19 @@ body::before {
 .ire-payment-method { display: grid; place-content: center; justify-items: center; gap: 4px; min-width: 0; height: 66px; padding: 7px; border: 1px solid rgba(183,220,87,.19); border-radius: 10px; background: rgba(0,0,0,.2); }
 .ire-payment-method img { display: block; max-width: 100%; max-height: 30px; width: auto; height: auto; object-fit: contain; }
 .ire-payment-method span { color: #dce4cb; font-size: 9px; font-weight: 600; white-space: nowrap; }
-.ire-footer-bottom { position: relative; max-width: 1250px; margin: auto; padding: 12px 25px 18px; border-top: 1px solid rgba(183,220,87,.12); color: #74806b; font-size: 10px; letter-spacing: .12em; }
+.ire-footer-bottom {
+  position: relative; max-width: 1250px; margin: auto; padding: 12px 25px 18px;
+  border-top: 1px solid rgba(183,220,87,.12);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px;
+  color: #74806b; font-size: 10px; letter-spacing: .12em;
+}
+.ire-footer-legal { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.ire-footer-legal button {
+  border: 0; background: transparent; padding: 0; color: #96a488;
+  font: 600 10px 'Plus Jakarta Sans', var(--font-sans); letter-spacing: .08em; text-transform: uppercase;
+  cursor: pointer; transition: color .2s ease;
+}
+.ire-footer-legal button:hover { color: #d5f566; }
 @media (max-width: 760px) {
   .ire-footer-inner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; gap: 12px; min-height: 0; padding: 22px 16px 18px; }
   .ire-footer-brand { display: none; }
