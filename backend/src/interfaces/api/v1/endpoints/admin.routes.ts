@@ -4,6 +4,7 @@ import {
   suggestProductSpecsWithAi,
 } from '../../../../hardware/infrastructure/ai/spec-suggester.ts';
 import { ExcelJsCatalogExtractor } from '../../../../hardware/infrastructure/excel/exceljs-extractor.ts';
+import { buildRequestContainer } from '../../dependencies.ts';
 import { type AppEnv, requireAdmin, requireAuth } from '../../middlewares/auth.middleware.ts';
 import {
   adminSettingsRoutes,
@@ -97,8 +98,11 @@ adminRoutes.post('/catalog/analyze-excel', async (c) => {
     return c.json({ error: bufferOrError.error }, bufferOrError.status);
   }
 
-  const { analyzeCatalogExcelCommand } = c.get('container');
-  const mapping = await readExcelColumnMapping(c.env);
+  const [mapping, activeGeminiKey] = await Promise.all([
+    readExcelColumnMapping(c.env),
+    resolveEffectiveGeminiApiKey(c.env),
+  ]);
+  const { analyzeCatalogExcelCommand } = buildRequestContainer(c.env, true, activeGeminiKey);
   const analysisResult = await analyzeCatalogExcelCommand.execute(bufferOrError, mapping);
 
   return c.json({ data: analysisResult }, 200);

@@ -223,30 +223,57 @@ export interface AnalyzeCatalogResult extends CatalogDiffReport {
 
 export class AnalyzeCatalogExcelCommand {
   private readonly chunkSize: number;
+  private readonly concurrency: number;
 
   public constructor(
     private readonly excelExtractor: ExcelCatalogExtractorPort,
     private readonly aiExtractor: AiHardwareExtractorPort,
     private readonly repository: HardwareRepositoryPort,
-    chunkSize = 25,
+    chunkSize = 40,
+    concurrency = 4,
   ) {
     this.chunkSize = chunkSize;
+    this.concurrency = concurrency;
   }
 
   public async execute(
     fileBuffer: ArrayBuffer,
     mapping?: import('../../domain/ports.ts').ExcelColumnMapping,
   ): Promise<AnalyzeCatalogResult> {
-    const extraction = await this.excelExtractor.extractFromBuffer(fileBuffer, mapping);
-    const extractedComponents: HardwareComponent[] = [];
+    const [extraction, existingCatalog] = await Promise.all([
+      this.excelExtractor.extractFromBuffer(fileBuffer, mapping),
+      this.repository.findCatalog(),
+    ]);
 
+    const batches: (typeof extraction.items)[] = [];
     for (let i = 0; i < extraction.items.length; i += this.chunkSize) {
-      const batch = extraction.items.slice(i, i + this.chunkSize);
-      const classified = await this.aiExtractor.extractComponentsFromCatalogItems(batch);
-      extractedComponents.push(...classified);
+      batches.push(extraction.items.slice(i, i + this.chunkSize));
     }
 
-    const existingCatalog = await this.repository.findCatalog();
+    const batchResults: (readonly HardwareComponent[])[] = new Array(batches.length);
+    let cursor = 0;
+    const workerCount = Math.min(this.concurrency, Math.max(1, batches.length));
+
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (cursor < batches.length) {
+          const idx = cursor;
+          cursor += 1;
+          const batch = batches[idx];
+          if (!batch || batch.length === 0) {
+            batchResults[idx] = [];
+            continue;
+          }
+          batchResults[idx] = await this.aiExtractor.extractComponentsFromCatalogItems(batch);
+        }
+      }),
+    );
+
+    const extractedComponents: HardwareComponent[] = [];
+    for (const classified of batchResults) {
+      if (classified) extractedComponents.push(...classified);
+    }
+
     const diffReport = CatalogDiffValidator.validate(extractedComponents, existingCatalog);
 
     return {

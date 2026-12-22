@@ -31,7 +31,7 @@ function stripJsonCodeFences(rawText: string): string {
 }
 
 const DEFAULT_GEMINI_MODELS = [
-  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash-lite',
   'gemini-flash-lite-latest',
   'gemini-flash-latest',
 ] as const;
@@ -48,13 +48,16 @@ async function callGeminiWithFallback(params: {
 
   for (const model of modelsToTry) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-goog-api-key': params.apiKey,
-      },
-      body: JSON.stringify({
+    let response: Response;
+    try {
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-goog-api-key': params.apiKey,
+        },
+        signal: AbortSignal.timeout(18_000),
+        body: JSON.stringify({
         systemInstruction: {
           parts: [{ text: params.systemPrompt }],
         },
@@ -69,7 +72,11 @@ async function callGeminiWithFallback(params: {
           temperature: params.temperature,
         },
       }),
-    });
+      });
+    } catch (err) {
+      lastError = `Timeout o red en Gemini (${model}): ${err instanceof Error ? err.message : String(err)}`;
+      continue;
+    }
 
     if (response.ok) {
       const payload = (await response.json()) as {

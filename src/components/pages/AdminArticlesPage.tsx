@@ -167,6 +167,9 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
     [catalog],
   );
 
+  const fallbackArticlesRef = useRef<AdminArticleRecord[]>(fallbackArticles);
+  fallbackArticlesRef.current = fallbackArticles;
+
   const loadAdminArticles = useCallback(async (withOverlay = false) => {
     setIsLoadingArticles(true);
     const executeFetch = async () => {
@@ -186,9 +189,9 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
             }
           }
         }
-        setAdminArticles(fallbackArticles);
+        setAdminArticles(fallbackArticlesRef.current);
       } catch {
-        setAdminArticles(fallbackArticles);
+        setAdminArticles(fallbackArticlesRef.current);
       } finally {
         window.clearTimeout(timeoutId);
         setIsLoadingArticles(false);
@@ -203,7 +206,7 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
     } else {
       await executeFetch();
     }
-  }, [fallbackArticles, session?.access_token, runWithLoader]);
+  }, [session?.access_token, runWithLoader]);
 
   useEffect(() => {
     void loadAdminArticles(true);
@@ -350,7 +353,9 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
             throw new Error(json.error || 'No se pudo eliminar el artículo.');
           }
 
-          await Promise.all([loadAdminArticles(), onRefreshCatalog()]);
+          setAdminArticles((prev) => prev.filter((item) => item.id !== targetId));
+          setDeletingArticle(null);
+          await Promise.all([loadAdminArticles(false), onRefreshCatalog()]);
         },
         {
           label: 'Eliminando artículo...',
@@ -405,18 +410,34 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
     formData.append('file', excelFile);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/admin/catalog/analyze-excel`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: formData,
-      });
+      const json = await runWithLoader(
+        async () => {
+          const controller = new AbortController();
+          const timeoutId = window.setTimeout(() => controller.abort(), 60_000);
+          try {
+            const response = await fetch(`${API_BASE_URL}/admin/catalog/analyze-excel`, {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${session.access_token}`,
+              },
+              body: formData,
+              signal: controller.signal,
+            });
 
-      const json = await response.json();
-      if (!response.ok) {
-        throw new Error(json.error || 'Error al analizar el archivo Excel.');
-      }
+            const parsed = await response.json();
+            if (!response.ok) {
+              throw new Error(parsed.error || 'Error al analizar el archivo Excel.');
+            }
+            return parsed;
+          } finally {
+            window.clearTimeout(timeoutId);
+          }
+        },
+        {
+          label: 'Analizando tu archivo de Excel...',
+          minDurationMs: 1100,
+        },
+      );
 
       setAnalysisResult(json.data);
       const hasActionable =
@@ -430,12 +451,16 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
         description: `${json.data?.summary?.newCount ?? 0} nuevos y ${json.data?.summary?.modifiedCount ?? 0} modificados listos para revisar.`,
       });
     } catch (err) {
+      const isAbort = err instanceof DOMException && err.name === 'AbortError';
       notify({
         role: 'catalog',
         variant: 'error',
-        title: 'Error al analizar Excel',
-        description:
-          err instanceof Error ? err.message : 'Error desconocido al analizar el Excel.',
+        title: isAbort ? 'El análisis tardó demasiado' : 'Error al analizar Excel',
+        description: isAbort
+          ? 'Intentá nuevamente. Si el archivo es muy grande, probá dividirlo en dos hojas.'
+          : err instanceof Error
+            ? err.message
+            : 'Error desconocido al analizar el Excel.',
       });
     } finally {
       setIsAnalyzing(false);

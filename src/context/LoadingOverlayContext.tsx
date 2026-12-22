@@ -58,29 +58,45 @@ export const LoadingOverlayProvider: React.FC<{ children: React.ReactNode }> = (
 
   const rafRef = useRef<number | null>(null);
   const runIdRef = useRef(0);
+  const pendingResolveRef = useRef<(() => void) | null>(null);
 
-  const stopRaf = () => {
+  const stopRaf = useCallback(() => {
     if (rafRef.current !== null && typeof window !== 'undefined') {
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
-  };
+    if (pendingResolveRef.current) {
+      const resolvePrev = pendingResolveRef.current;
+      pendingResolveRef.current = null;
+      resolvePrev();
+    }
+  }, []);
 
   const animateTo100AndClose = useCallback((runId: number, startProgress: number): Promise<void> => {
     return new Promise((resolve) => {
-      if (typeof window === 'undefined') {
-        setState({ visible: false, progress: 0, label: '' });
+      if (typeof window === 'undefined' || runId !== runIdRef.current) {
+        if (runId === runIdRef.current) {
+          setState({ visible: false, progress: 0, label: '' });
+        }
         resolve();
         return;
       }
 
       stopRaf();
+      pendingResolveRef.current = resolve;
+      const safeResolve = () => {
+        if (pendingResolveRef.current === resolve) {
+          pendingResolveRef.current = null;
+        }
+        resolve();
+      };
+
       const finishStart = performance.now();
       const glideDuration = 340;
 
       const stepFinish = (now: number) => {
         if (runId !== runIdRef.current) {
-          resolve();
+          safeResolve();
           return;
         }
         const t = Math.min(1, (now - finishStart) / glideDuration);
@@ -97,14 +113,14 @@ export const LoadingOverlayProvider: React.FC<{ children: React.ReactNode }> = (
             if (runId === runIdRef.current) {
               setState((prev) => ({ ...prev, visible: false }));
             }
-            resolve();
+            safeResolve();
           }, 220);
         }
       };
 
       rafRef.current = window.requestAnimationFrame(stepFinish);
     });
-  }, []);
+  }, [stopRaf]);
 
   const runWithLoader = useCallback(
     async <T,>(task: () => Promise<T>, options: RunLoaderOptions = {}): Promise<T> => {
