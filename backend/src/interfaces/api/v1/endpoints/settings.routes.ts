@@ -8,8 +8,11 @@ import {
 } from '../../../../core/security/secret-crypto.ts';
 import type { AppEnv } from '../../middlewares/auth.middleware.ts';
 import {
+  DEFAULT_EXCEL_COLUMN_MAPPING,
   DEFAULT_SOCIAL_LINKS,
   DEFAULT_WHATSAPP_PHONE,
+  type ExcelColumnMappingSettings,
+  ExcelColumnMappingSchema,
   type PublicSiteSettings,
   SocialLinkSchema,
   UpdateAiKeySchema,
@@ -132,6 +135,27 @@ async function verifyAdminCurrentPassword(
   }
 }
 
+export async function readExcelColumnMapping(
+  env: CloudflareBindings,
+): Promise<ExcelColumnMappingSettings> {
+  try {
+    const supabase = createSupabaseClient(env, true);
+    const { data, error } = await supabase
+      .from('site_settings')
+      .select('excel_column_mapping')
+      .eq('id', 'default')
+      .maybeSingle();
+
+    if (!error && data?.excel_column_mapping) {
+      const parsed = ExcelColumnMappingSchema.safeParse(data.excel_column_mapping);
+      if (parsed.success) return parsed.data;
+    }
+  } catch {
+    // Fallback al mapeo por defecto si aún no se aplicó la migración 0006
+  }
+  return DEFAULT_EXCEL_COLUMN_MAPPING;
+}
+
 export const publicSettingsRoutes = new Hono<AppEnv>();
 
 publicSettingsRoutes.get('/', async (c) => {
@@ -143,7 +167,10 @@ publicSettingsRoutes.get('/', async (c) => {
 export const adminSettingsRoutes = new Hono<AppEnv>();
 
 adminSettingsRoutes.get('/', async (c) => {
-  const publicSettings = await readPublicSiteSettings(c.env);
+  const [publicSettings, excelMapping] = await Promise.all([
+    readPublicSiteSettings(c.env),
+    readExcelColumnMapping(c.env),
+  ]);
   let hasCustomKey = false;
   let maskedHint: string | null = null;
   let secretUpdatedAt: string | null = null;
@@ -169,6 +196,7 @@ adminSettingsRoutes.get('/', async (c) => {
     {
       data: {
         ...publicSettings,
+        excelMapping,
         aiKey: {
           hasCustomKey,
           maskedHint:
@@ -181,6 +209,45 @@ adminSettingsRoutes.get('/', async (c) => {
     },
     200,
   );
+});
+
+adminSettingsRoutes.patch('/excel-mapping', async (c) => {
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = ExcelColumnMappingSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json(
+      {
+        error: parsed.error.issues[0]?.message ?? 'Configuración de columnas inválida.',
+        details: parsed.error.flatten(),
+      },
+      400,
+    );
+  }
+
+  const principal = c.get('principal');
+  const supabase = createSupabaseClient(c.env, true);
+  const nowIso = new Date().toISOString();
+
+  const { error } = await supabase.from('site_settings').upsert(
+    {
+      id: 'default',
+      excel_column_mapping: parsed.data,
+      updated_by: principal?.email ?? principal?.userId ?? 'admin',
+      updated_at: nowIso,
+    },
+    { onConflict: 'id' },
+  );
+
+  if (error) {
+    return c.json(
+      {
+        error: `No se pudo guardar el mapeo de Excel (verificá la migración 0006): ${error.message}`,
+      },
+      500,
+    );
+  }
+
+  return c.json({ data: parsed.data }, 200);
 });
 
 adminSettingsRoutes.patch('/public', async (c) => {

@@ -6,17 +6,24 @@ import { soundEffects } from '../../utils/soundEffects';
 
 interface NavbarProps {
   activePage: ActivePage;
+  isLightSurface?: boolean;
   onNavigate: (page: ActivePage) => void;
   build: BuildConfiguration;
 }
 
 const navItems: { id: ActivePage; label: string }[] = [
-  { id: 'home', label: 'Inicio' },
+  { id: 'store', label: 'Inicio' },
+  { id: 'home', label: 'Armador PC' },
   { id: 'how-it-works', label: 'Cómo funciona' },
   { id: 'contact', label: 'Contacto' },
 ];
 
-export const Navbar: React.FC<NavbarProps> = ({ activePage, onNavigate, build }) => {
+export const Navbar: React.FC<NavbarProps> = ({
+  activePage,
+  isLightSurface = false,
+  onNavigate,
+  build,
+}) => {
   const { user, signOut } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const installedCount = Object.values(build).filter(Boolean).length;
@@ -27,11 +34,24 @@ export const Navbar: React.FC<NavbarProps> = ({ activePage, onNavigate, build })
     soundEffects.playClick();
   };
 
+  const isStoreContext = activePage === 'store' || activePage === 'product' || isLightSurface;
+  const visibleNavItems = isStoreContext
+    ? navItems.filter((item) => item.id !== 'how-it-works')
+    : navItems;
+  const leftNavItems = visibleNavItems.slice(0, 2);
+  const rightNavItems = visibleNavItems.slice(2);
+
   return (
-    <header className={`ire-header ${activePage === 'home' ? 'ire-header-home' : ''} ${activePage === 'builder' ? 'ire-header-builder' : ''}`}>
+    <header
+      className={`ire-header ${
+        activePage === 'home' || activePage === 'store' ? 'ire-header-home' : ''
+      } ${activePage === 'builder' ? 'ire-header-builder' : ''} ${
+        isLightSurface && activePage !== 'store' ? 'ire-header-solid' : ''
+      }`}
+    >
       <div className="ire-nav-shell">
         <nav className="ire-nav-links ire-nav-links-left" aria-label="Navegación principal">
-          {navItems.slice(0, 2).map((item) => (
+          {leftNavItems.map((item) => (
             <button
               type="button"
               key={item.id}
@@ -44,12 +64,12 @@ export const Navbar: React.FC<NavbarProps> = ({ activePage, onNavigate, build })
           ))}
         </nav>
 
-        <button type="button" className="ire-nav-brand od-focus" onClick={() => navigate('home')} aria-label="Mundo IRE, ir al inicio">
+        <button type="button" className="ire-nav-brand od-focus" onClick={() => navigate('store')} aria-label="Mundo IRE, ir al inicio">
           <span>MUNDO</span><strong>IRE</strong>
         </button>
 
-        <nav className="ire-nav-links ire-nav-links-right" aria-label="Contacto">
-          {navItems.slice(2).map((item) => (
+        <nav className="ire-nav-links ire-nav-links-right" aria-label="Información y contacto">
+          {rightNavItems.map((item) => (
             <button
               type="button"
               key={item.id}
@@ -85,7 +105,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activePage, onNavigate, build })
 
       {mobileMenuOpen && (
         <nav className="ire-mobile-menu" id="ire-mobile-menu" aria-label="Navegación móvil">
-          {navItems.map((item) => (
+          {visibleNavItems.map((item) => (
             <button type="button" key={item.id} className={activePage === item.id ? 'is-active' : ''} onClick={() => navigate(item.id)}>
               {item.label}<ArrowUpRight size={16} aria-hidden="true" />
             </button>

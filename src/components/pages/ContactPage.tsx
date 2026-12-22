@@ -5,12 +5,19 @@ import { soundEffects } from '../../utils/soundEffects';
 interface ContactPageProps {
   onNavigate: (page: ActivePage) => void;
   build: BuildConfiguration;
+  context?: 'store' | 'builder';
 }
 
-export const ContactPage: React.FC<ContactPageProps> = ({ build }) => {
+export const ContactPage: React.FC<ContactPageProps> = ({
+  build,
+  context = 'builder',
+}) => {
+  const isStore = context === 'store';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [subject, setSubject] = useState('Asesoría para compra de ensamble');
+  const [subject, setSubject] = useState(
+    isStore ? 'Consulta sobre disponibilidad de producto' : 'Asesoría para compra de ensamble',
+  );
   const [message, setMessage] = useState('');
   const [attachCurrentBuild, setAttachCurrentBuild] = useState(true);
   const [submitted, setSubmitted] = useState(false);
@@ -24,29 +31,231 @@ export const ContactPage: React.FC<ContactPageProps> = ({ build }) => {
     soundEffects.playSuccessChime();
   };
 
-  const contactFaqs = [
-    {
-      q: '¿La asesoría técnica tiene algún costo adicional?',
-      a: 'No. La asesoría técnica y revisión de compatibilidad por parte de nuestros especialistas en hardware es 100% gratuita.',
-    },
-    {
-      q: '¿Puedo solicitar que me envíen la computadora armada y testeada?',
-      a: 'Sí. Puedes marcar la opción de "Ensamble profesional y gestión térmica" en el resumen. Nuestros técnicos arman el equipo, aplican pasta térmica de alta conductividad, actualizan la BIOS y realizan pruebas de estrés antes del envío.',
-    },
-    {
-      q: '¿Qué garantía tienen las piezas cotizadas?',
-      a: 'Todos los componentes ofrecidos en la plataforma cuentan con garantía oficial de fábrica que va desde 1 año hasta 10 años (en el caso de fuentes Seasonic o memorias Corsair).',
-    },
-    {
-      q: '¿Qué hago si quiero una pieza que no aparece en el catálogo?',
-      a: 'Envíanos un mensaje a través de este formulario con el modelo exacto. Nuestro equipo validará la compatibilidad con tu ensamble actual y te enviará una cotización personalizada.',
-    },
-  ];
+  const contactFaqs = isStore
+    ? [
+        {
+          q: '¿Cómo consulto stock o realizo un pedido?',
+          a: 'Podés escribirnos por este formulario o directo por WhatsApp desde cualquier producto y nuestro equipo te confirma disponibilidad y entrega al instante.',
+        },
+        {
+          q: '¿Qué métodos de pago aceptan?',
+          a: 'Trabajamos con Pago Móvil, Binance y otras opciones que te confirmamos al momento de concretar tu compra.',
+        },
+        {
+          q: '¿Los productos son nuevos y tienen garantía?',
+          a: 'Sí, todos los periféricos y componentes de Mundo IRE son nuevos y cuentan con respaldo directo ante defectos de fábrica.',
+        },
+        {
+          q: '¿Qué hago si busco un producto que no está en la tienda?',
+          a: 'Escribinos el modelo exacto por aquí y verificamos disponibilidad o te enviamos una cotización a medida.',
+        },
+      ]
+    : [
+        {
+          q: '¿La asesoría técnica tiene algún costo adicional?',
+          a: 'No. La asesoría técnica y revisión de compatibilidad por parte de nuestros especialistas en hardware es 100% gratuita.',
+        },
+        {
+          q: '¿Puedo solicitar que me envíen la computadora armada y testeada?',
+          a: 'Sí. Podés marcar la opción de "Ensamble profesional y gestión térmica" en el resumen. Nuestros técnicos arman el equipo, actualizan la BIOS y realizan pruebas antes de entregarlo.',
+        },
+        {
+          q: '¿Qué garantía tienen las piezas cotizadas?',
+          a: 'Todos los componentes ofrecidos en la plataforma cuentan con garantía oficial de fábrica.',
+        },
+        {
+          q: '¿Qué hago si quiero una pieza que no aparece en el catálogo?',
+          a: 'Envianos un mensaje con el modelo exacto. Nuestro equipo validará la compatibilidad con tu ensamble actual y te enviará una cotización personalizada.',
+        },
+      ];
+
+  const subjectOptions = isStore
+    ? [
+        'Consulta sobre disponibilidad de producto',
+        'Recomendación de periféricos o componentes',
+        'Cotización por volumen o empresas',
+        'Producto no listado en la tienda',
+        'Soporte y garantía',
+      ]
+    : [
+        'Asesoría para compra de ensamble',
+        'Consulta sobre compatibilidad de socket o fuente',
+        'Cotización por volumen o empresas',
+        'Sugerencia o pieza no listada en catálogo',
+        'Soporte técnico y garantía',
+      ];
+
+  if (isStore) {
+    return (
+      <article className="w-full bg-white text-[#111111] py-14 md:py-20">
+        <div className="max-w-[1040px] mx-auto px-6 sm:px-10">
+          <div className="text-center max-w-2xl mx-auto space-y-3 mb-14">
+            <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#4c7a19]">
+              Atención al Cliente · Mundo IRE
+            </span>
+            <h1 className="text-3xl sm:text-5xl font-semibold text-[#111111] tracking-tight">
+              ¿En qué te podemos ayudar hoy?
+            </h1>
+            <p className="text-sm sm:text-base text-[#5e665c] leading-relaxed">
+              Consultanos por stock, envíos, garantías o recomendaciones para tu escritorio.
+            </p>
+          </div>
+
+          <div className="max-w-2xl mx-auto mb-20 rounded-2xl bg-[#f5f5f5] p-6 sm:p-9">
+            <div className="mb-6 flex items-center gap-3.5 border-b border-[#e4e6e2] pb-5">
+              <div className="w-10 h-10 rounded-xl bg-[#111111] flex items-center justify-center text-[#c5e964] shrink-0">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                </svg>
+              </div>
+              <div className="min-w-0">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[#6d766b] block">
+                  Correo directo
+                </span>
+                <a
+                  href="mailto:mundo.ire@gmail.com"
+                  className="text-sm font-semibold text-[#111111] hover:underline break-all"
+                >
+                  mundo.ire@gmail.com
+                </a>
+              </div>
+            </div>
+
+            {submitted ? (
+              <div className="text-center py-8 space-y-4">
+                <div className="w-12 h-12 rounded-full bg-[#111111] text-[#c5e964] flex items-center justify-center mx-auto">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
+                  </svg>
+                </div>
+                <h3 className="text-2xl font-semibold text-[#111111]">
+                  ¡Mensaje enviado!
+                </h3>
+                <p className="text-sm text-[#5c645a] max-w-sm mx-auto">
+                  Gracias, <span className="text-[#111111] font-semibold">{name}</span>. Te responderemos a{' '}
+                  <span className="font-medium text-[#111111]">{email}</span> a la brevedad.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSubmitted(false);
+                    setName('');
+                    setEmail('');
+                    setMessage('');
+                  }}
+                  className="mt-2 px-6 py-2.5 rounded-full bg-[#111111] text-white text-xs font-semibold hover:bg-[#c5e964] hover:text-[#17200b] transition-colors cursor-pointer"
+                >
+                  Enviar otra consulta
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs font-medium text-[#3e453d] block mb-1">Nombre completo</label>
+                    <input
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Ej. Sofía Hernández"
+                      className="w-full px-3.5 py-2.5 bg-white border border-[#dfe3dd] focus:border-[#111111] rounded-xl text-xs text-[#111111] focus:outline-none transition-colors"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-[#3e453d] block mb-1">Correo electrónico</label>
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="sofia@ejemplo.com"
+                      className="w-full px-3.5 py-2.5 bg-white border border-[#dfe3dd] focus:border-[#111111] rounded-xl text-xs text-[#111111] focus:outline-none transition-colors"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-medium text-[#3e453d] block mb-1">Motivo</label>
+                  <select
+                    value={subject}
+                    onChange={(e) => setSubject(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-white border border-[#dfe3dd] focus:border-[#111111] rounded-xl text-xs text-[#111111] focus:outline-none cursor-pointer"
+                  >
+                    {subjectOptions.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-medium text-[#3e453d] block mb-1">Mensaje</label>
+                  <textarea
+                    required
+                    rows={4}
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    placeholder="Contanos qué producto estás buscando o en qué podemos ayudarte..."
+                    className="w-full px-3.5 py-2.5 bg-white border border-[#dfe3dd] focus:border-[#111111] rounded-xl text-xs text-[#111111] focus:outline-none transition-colors"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-3 rounded-full bg-[#111111] hover:bg-[#c5e964] text-white hover:text-[#17200b] font-semibold text-xs transition-colors cursor-pointer"
+                >
+                  Enviar mensaje
+                </button>
+              </form>
+            )}
+          </div>
+
+          <section className="max-w-3xl mx-auto border-t border-[#e5e7e4] pt-14">
+            <h2 className="text-2xl font-semibold tracking-tight text-[#111111]">
+              Preguntas frecuentes
+            </h2>
+            <div className="mt-6 divide-y divide-[#e5e7e4] border-b border-[#e5e7e4]">
+              {contactFaqs.map((faq, idx) => (
+                <div key={faq.q}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFaqOpenIndex(faqOpenIndex === idx ? null : idx);
+                      soundEffects.playClick();
+                    }}
+                    className="w-full py-5 text-left flex items-center justify-between gap-4 text-sm font-medium text-[#111111] cursor-pointer"
+                  >
+                    <span>{faq.q}</span>
+                    <svg
+                      className={`w-4 h-4 text-[#6d766b] transition-transform ${
+                        faqOpenIndex === idx ? 'rotate-180 text-[#111111]' : ''
+                      }`}
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </button>
+                  {faqOpenIndex === idx && (
+                    <p className="pb-5 text-sm text-[#5c645a] leading-relaxed">
+                      {faq.a}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <div className="w-full py-12 md:py-20">
       <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
-        {/* SECCIÓN DE ENCABEZADO */}
         <div className="text-center max-w-3xl mx-auto space-y-4 mb-16">
           <span className="text-xs font-mono uppercase tracking-wider text-[#3ecf8e]">
             Atención Directa y Especializada
@@ -55,11 +264,10 @@ export const ContactPage: React.FC<ContactPageProps> = ({ build }) => {
             Estamos aquí para ayudarte a armar tu equipo perfecto
           </h1>
           <p className="text-sm sm:text-base text-[#b4b4b4] leading-relaxed">
-            ¿Tienes dudas con algún socket, potencia de fuente o quieres concretar la compra de tu ensamble? Comunícate con nuestros técnicos en hardware.
+            ¿Tenés dudas con algún socket, potencia de fuente o querés concretar la compra de tu ensamble? Comunicate con nuestros técnicos en hardware.
           </p>
         </div>
 
-        {/* FORMULARIO CENTRADO + CORREO DIRECTO */}
         <div className="max-w-2xl mx-auto mb-20">
           <div className="bg-[#181818]/60 backdrop-blur-md border border-[#2e2e2e] rounded-2xl p-6 md:p-8 shadow-xl shadow-black/20">
             <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[#3ecf8e]/25 bg-[#121212]/60 px-4 py-3.5">
@@ -152,11 +360,11 @@ export const ContactPage: React.FC<ContactPageProps> = ({ build }) => {
                     onChange={(e) => setSubject(e.target.value)}
                     className="w-full px-3.5 py-2.5 bg-[#121212]/70 border border-[#393939] focus:border-[#3ecf8e] rounded-lg text-xs text-[#fafafa] focus:outline-none transition-colors cursor-pointer"
                   >
-                    <option value="Asesoría para compra de ensamble">Asesoría para compra de ensamble</option>
-                    <option value="Consulta sobre compatibilidad de socket o fuente">Consulta sobre compatibilidad de socket o fuente</option>
-                    <option value="Cotización por volumen o empresas">Cotización por volumen o empresas</option>
-                    <option value="Sugerencia o pieza no listada en catálogo">Sugerencia o pieza no listada en catálogo</option>
-                    <option value="Soporte técnico y garantía">Soporte técnico y garantía</option>
+                    {subjectOptions.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -195,7 +403,6 @@ export const ContactPage: React.FC<ContactPageProps> = ({ build }) => {
           </div>
         </div>
 
-        {/* SECCIÓN DE PREGUNTAS FRECUENTES (FAQ) */}
         <div className="max-w-3xl mx-auto pt-10 border-t border-[#2e2e2e]">
           <div className="text-center mb-8">
             <h2 className="text-xs font-medium text-[#3ecf8e] uppercase tracking-wider mb-2">

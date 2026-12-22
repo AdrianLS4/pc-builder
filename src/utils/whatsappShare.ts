@@ -105,3 +105,29 @@ export function buildSellerWhatsAppUrl(params: {
   const phone = digits.length >= 8 ? digits : SELLER_WHATSAPP_NUMBER;
   return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }
+
+export function buildProductWhatsAppUrl(params: {
+  productName: string;
+  brand: string;
+  priceUsd: number;
+  categoryLabel: string;
+  productUrl?: string;
+  sellerPhone?: string;
+}): string {
+  const { productName, brand, priceUsd, categoryLabel, productUrl, sellerPhone } = params;
+  const formattedPrice = Number(priceUsd.toFixed(2)).toLocaleString('en-US', {
+    maximumFractionDigits: 2,
+  });
+  const lines = [
+    '¡Hola! Vi este producto en *Mundo IRE* y me gustaría consultar disponibilidad:',
+    '',
+    `*Producto:* ${productName}`,
+    `*Marca:* ${brand}`,
+    `*Categoría:* ${categoryLabel}`,
+    `*Precio:* $${formattedPrice} USD`,
+    ...(productUrl ? ['', `*Enlace:* ${productUrl}`] : []),
+  ];
+  const digits = (sellerPhone ?? activeSellerWhatsappNumber).replace(/[^\d]/g, '');
+  const phone = digits.length >= 8 ? digits : SELLER_WHATSAPP_NUMBER;
+  return `https://wa.me/${phone}?text=${encodeURIComponent(lines.join('\n'))}`;
+}

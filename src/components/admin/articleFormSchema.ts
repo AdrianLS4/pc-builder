@@ -27,6 +27,11 @@ export type PeripheralSubcategory =
   | 'SPEAKERS'
   | 'ACCESSORY';
 
+export interface DetailedSpecItem {
+  label: string;
+  value: string;
+}
+
 export interface AdminArticleRecord {
   id: string;
   sku: string;
@@ -39,6 +44,7 @@ export interface AdminArticleRecord {
     category: AdminCategory;
     peripheralCategory?: PeripheralSubcategory;
     galleryImages?: string[];
+    detailedSpecs?: DetailedSpecItem[];
   };
 }
 
@@ -396,6 +402,20 @@ export function formValuesToPayload(
         cleanedSpecs[field.key] = rawVal.trim();
       }
     }
+  }
+
+  const rawDetailed = Array.isArray(values.specs.detailedSpecs)
+    ? (values.specs.detailedSpecs as DetailedSpecItem[])
+    : [];
+  const cleanedDetailed = rawDetailed
+    .map((entry) => ({
+      label: typeof entry?.label === 'string' ? entry.label.trim() : '',
+      value: typeof entry?.value === 'string' ? entry.value.trim() : '',
+    }))
+    .filter((entry) => entry.label.length > 0 && entry.value.length > 0)
+    .slice(0, 24);
+  if (cleanedDetailed.length > 0) {
+    cleanedSpecs.detailedSpecs = cleanedDetailed;
   }
 
   return {

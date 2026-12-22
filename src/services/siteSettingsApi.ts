@@ -30,8 +30,32 @@ export interface AdminAiKeyStatus {
   updatedAt: string | null;
 }
 
+export interface ExcelColumnMapping {
+  mode: 'auto' | 'manual';
+  nameCol: string;
+  skuCol: string;
+  brandCol: string;
+  priceCol: string;
+  imageCol: string;
+}
+
+export interface ExcelGridPreview {
+  columns: string[];
+  rows: string[][];
+}
+
+export const DEFAULT_EXCEL_MAPPING: ExcelColumnMapping = {
+  mode: 'auto',
+  nameCol: 'A',
+  skuCol: 'B',
+  brandCol: 'C',
+  priceCol: 'D',
+  imageCol: 'G',
+};
+
 export interface AdminSiteSettings extends PublicSiteSettings {
   aiKey: AdminAiKeyStatus;
+  excelMapping?: ExcelColumnMapping;
 }
 
 export const DEFAULT_SITE_SETTINGS: PublicSiteSettings = {
@@ -147,6 +171,53 @@ export async function updateGeminiApiKey(
 
   if (!res.ok || !json?.data) {
     throw new Error(json?.error ?? 'No se pudo actualizar la clave de IA.');
+  }
+  return json.data;
+}
+
+export async function updateExcelColumnMapping(
+  accessToken: string,
+  mapping: ExcelColumnMapping,
+): Promise<ExcelColumnMapping> {
+  const res = await fetch(`${API_BASE_URL}/admin/settings/excel-mapping`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(mapping),
+  });
+  const json = (await res.json().catch(() => null)) as {
+    data?: ExcelColumnMapping;
+    error?: string;
+  } | null;
+
+  if (!res.ok || !json?.data) {
+    throw new Error(json?.error ?? 'No se pudieron guardar las columnas de Excel.');
+  }
+  return json.data;
+}
+
+export async function previewExcelGrid(
+  accessToken: string,
+  file: File,
+): Promise<ExcelGridPreview> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await fetch(`${API_BASE_URL}/admin/catalog/preview-excel-grid`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: formData,
+  });
+  const json = (await res.json().catch(() => null)) as {
+    data?: ExcelGridPreview;
+    error?: string;
+  } | null;
+
+  if (!res.ok || !json?.data) {
+    throw new Error(json?.error ?? 'No se pudo leer el archivo de Excel.');
   }
   return json.data;
 }

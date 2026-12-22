@@ -423,6 +423,7 @@ body::before {
 .ire-header-builder { background: transparent; }
 .ire-header-builder::before { display: none; }
 .ire-header-home { position: absolute; inset: 0 0 auto; width: 100%; }
+.ire-header-solid { background: #11130f; }
 .welcome-hero { padding-top: 172px; min-height: 100svh; }
 .ire-mobile-menu { position: absolute; top: 100%; left: 12px; right: 12px; z-index: 2; }
 @media (max-width: 850px) {
@@ -488,6 +489,19 @@ body::before {
 .welcome-page,
 .welcome-hero,
 .ire-footer { background: transparent; }
+.ire-footer.ire-footer-store {
+  background: rgba(45, 48, 44, 0.6);
+  backdrop-filter: blur(14px);
+  border-top: 1px solid rgba(17, 17, 17, 0.12);
+  color: #f4f6f2;
+}
+.ire-footer.ire-footer-store .ire-footer-label { color: #d8f480; }
+.ire-footer.ire-footer-store .ire-footer-bottom {
+  color: #e4eadf;
+  border-top-color: rgba(255, 255, 255, 0.16);
+}
+.ire-footer.ire-footer-store .ire-footer-legal button { color: #f0f5ea; }
+.ire-footer.ire-footer-store .ire-footer-legal button:hover { color: #d5f566; }
 .welcome-hero::before,
 .welcome-hero::after,
 .welcome-grid,

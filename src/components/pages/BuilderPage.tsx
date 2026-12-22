@@ -23,6 +23,10 @@ import { soundEffects } from '../../utils/soundEffects';
 import { hardwareApiClient } from '../../services/hardwareApi';
 import { RecentBuildsDropdown } from '../common/RecentBuildsDropdown';
 import { recentBuildsStorage } from '../../utils/recentBuildsStorage';
+import { useNotifications } from '../../context/NotificationContext';
+import { useLoadingOverlay } from '../../context/LoadingOverlayContext';
+
+const inFlightBuildEvaluations = new Map<string, Promise<AiBuildEvaluation>>();
 import {
   REQUIRED_BUILDER_CATEGORIES,
   getMissingRequiredCategories,
@@ -94,8 +98,21 @@ export const BuilderPage: React.FC<BuilderPageProps> = ({
   const [openCategory, setOpenCategory] = useState<ComponentCategory | null>(null);
   const [remoteReport, setRemoteReport] = useState<{ buildKey: string; report: CompatibilityReport } | null>(null);
   const [remoteShareCode, setRemoteShareCode] = useState<string | null>(persistedShareCode);
+  const { notify } = useNotifications();
+  const { runWithLoader } = useLoadingOverlay();
   const [aiEvaluation, setAiEvaluation] = useState<AiBuildEvaluation | null>(persistedAiEvaluation);
   const [isAiLoading, setIsAiLoading] = useState<boolean>(false);
+
+  // Proteger contra recarga accidental mientras se genera el resumen IA
+  useEffect(() => {
+    if (!isAiLoading || typeof window === 'undefined') return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isAiLoading]);
   const autoEvaluatedWizardRef = useRef<string | null>(null);
   const wizardEvalSeqRef = useRef<number>(0);
   const isMountedRef = useRef<boolean>(true);
@@ -174,19 +191,51 @@ export const BuilderPage: React.FC<BuilderPageProps> = ({
     const wizardBuildKey = `${targetBudgetUsd}:${categoriesOrder
       .map((cat) => build[cat]?.id ?? '')
       .join('|')}`;
-    if (autoEvaluatedWizardRef.current === wizardBuildKey) return;
+    const existingPromise = inFlightBuildEvaluations.get(wizardBuildKey);
+    if (!existingPromise && autoEvaluatedWizardRef.current === wizardBuildKey) return;
     autoEvaluatedWizardRef.current = wizardBuildKey;
 
     const seq = ++wizardEvalSeqRef.current;
     setIsAiLoading(true);
-    hardwareApiClient
-      .evaluateBuildWithAi(build, {
+
+    const evalPromise =
+      existingPromise ??
+      hardwareApiClient.evaluateBuildWithAi(build, {
         name: buildName,
         includeAssemblyService,
         targetBudgetUsd,
-      })
+      });
+
+    if (!existingPromise) {
+      inFlightBuildEvaluations.set(wizardBuildKey, evalPromise);
+      evalPromise.finally(() => {
+        if (inFlightBuildEvaluations.get(wizardBuildKey) === evalPromise) {
+          inFlightBuildEvaluations.delete(wizardBuildKey);
+        }
+      });
+    }
+
+    evalPromise
       .then((evaluated) => {
-        if (!isMountedRef.current || seq !== wizardEvalSeqRef.current) return;
+        // Persistir siempre en borrador local aunque el usuario haya navegado atrás
+        recentBuildsStorage.saveDraft({
+          build,
+          buildName,
+          includeAssemblyService,
+          sharedCode: remoteShareCode ?? persistedShareCode ?? null,
+          sharedAiEvaluation: evaluated,
+          targetBudgetUsd,
+        });
+
+        if (!isMountedRef.current || seq !== wizardEvalSeqRef.current) {
+          notify({
+            role: 'builder',
+            variant: 'info',
+            title: 'Resumen IA listo',
+            description: 'Guardamos tu evaluación. Podés volver al resumen cuando quieras.',
+          });
+          return;
+        }
         setAiEvaluation(evaluated);
         onUpdateAiEvaluation?.(evaluated);
       })
@@ -251,53 +300,61 @@ export const BuilderPage: React.FC<BuilderPageProps> = ({
     setIsAiLoading(true);
 
     try {
-      if (remoteShareCode) {
-        const updated = await hardwareApiClient.updateSharedBuild(remoteShareCode, {
-          build,
-          name: buildName,
-          includeAssemblyService,
-          ...(targetBudgetUsd !== null ? { targetBudgetUsd } : {}),
-        });
-        if (updated.aiEvaluation) setAiEvaluation(updated.aiEvaluation);
-        onPersistSharedBuild?.(
-          remoteShareCode,
-          updated.aiEvaluation ?? aiEvaluation,
-          buildName,
-          includeAssemblyService,
-        );
-        soundEffects.playSuccessChime();
-        recentBuildsStorage.recordBuild({
-          shareCode: remoteShareCode,
-          name: buildName,
-          totalPriceUsd: totalPriceUSD + (includeAssemblyService ? 10 : 0),
-          itemCount: installedCount,
-        });
-      } else {
-        const { shareCode, aiEvaluation: savedEval } = await hardwareApiClient.shareBuild(build, {
-          name: buildName,
-          includeAssemblyService,
-          ...(targetBudgetUsd !== null ? { targetBudgetUsd } : {}),
-        });
-        setRemoteShareCode(shareCode);
-        if (savedEval) setAiEvaluation(savedEval);
-        onPersistSharedBuild?.(shareCode, savedEval, buildName, includeAssemblyService);
+      await runWithLoader(
+        async () => {
+          if (remoteShareCode) {
+            const updated = await hardwareApiClient.updateSharedBuild(remoteShareCode, {
+              build,
+              name: buildName,
+              includeAssemblyService,
+              ...(targetBudgetUsd !== null ? { targetBudgetUsd } : {}),
+            });
+            if (updated.aiEvaluation) setAiEvaluation(updated.aiEvaluation);
+            onPersistSharedBuild?.(
+              remoteShareCode,
+              updated.aiEvaluation ?? aiEvaluation,
+              buildName,
+              includeAssemblyService,
+            );
+            soundEffects.playSuccessChime();
+            recentBuildsStorage.recordBuild({
+              shareCode: remoteShareCode,
+              name: buildName,
+              totalPriceUsd: totalPriceUSD + (includeAssemblyService ? 10 : 0),
+              itemCount: installedCount,
+            });
+          } else {
+            const { shareCode, aiEvaluation: savedEval } = await hardwareApiClient.shareBuild(build, {
+              name: buildName,
+              includeAssemblyService,
+              ...(targetBudgetUsd !== null ? { targetBudgetUsd } : {}),
+            });
+            setRemoteShareCode(shareCode);
+            if (savedEval) setAiEvaluation(savedEval);
+            onPersistSharedBuild?.(shareCode, savedEval, buildName, includeAssemblyService);
 
-        if (shareCode) {
-          recentBuildsStorage.recordBuild({
-            shareCode,
-            name: buildName,
-            totalPriceUsd: totalPriceUSD + (includeAssemblyService ? 10 : 0),
-            itemCount: installedCount,
-          });
-        }
+            if (shareCode) {
+              recentBuildsStorage.recordBuild({
+                shareCode,
+                name: buildName,
+                totalPriceUsd: totalPriceUSD + (includeAssemblyService ? 10 : 0),
+                itemCount: installedCount,
+              });
+            }
 
-        if (shareCode && typeof window !== 'undefined') {
-          const shareUrl = `${window.location.origin}/list/${shareCode}`;
-          window.history.replaceState({}, '', `/list/${shareCode}`);
-          await navigator.clipboard?.writeText(shareUrl);
-        }
-        soundEffects.playSuccessChime();
-      }
+            if (shareCode && typeof window !== 'undefined') {
+              const shareUrl = `${window.location.origin}/list/${shareCode}`;
+              window.history.replaceState({}, '', `/list/${shareCode}`);
+              await navigator.clipboard?.writeText(shareUrl);
+            }
+            soundEffects.playSuccessChime();
+          }
+        },
+        {
+          label: 'Generando tu resumen de ensamble...',
+          minDurationMs: 1350,
+        },
+      );
     } catch {
       // Fallback to local summary view when Worker is offline
     } finally {

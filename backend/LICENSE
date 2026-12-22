@@ -1,0 +1,28 @@
+PROPRIETARY SOFTWARE LICENSE — ALL RIGHTS RESERVED
+LICENCIA DE SOFTWARE PROPIETARIO — TODOS LOS DERECHOS RESERVADOS
+
+Copyright (c) 2026 Adrian Sandoval. All Rights Reserved.
+Copyright (c) 2026 Adrian Sandoval. Todos los derechos reservados.
+
+1. PROPIEDAD INTELECTUAL / OWNERSHIP
+Todo el código fuente, arquitectura API, motor de reglas de compatibilidad de hardware
+("Ángel de la Guarda"), prompts y adaptadores de Inteligencia Artificial, importador de
+catálogos Excel con IA, módulo de cifrado de credenciales, migraciones de base de datos
+y documentación contenidos en el directorio `/backend` ("el Backend") son propiedad
+exclusiva y confidencial de Adrian Sandoval ("el Autor").
+
+2. RESTRICCIONES / RESTRICTIONS
+Queda estrictamente prohibido, sin autorización previa y por escrito del Autor:
+- Copiar, clonar, redistribuir, publicar o transferir el código fuente del Backend.
+- Modificar, descompilar, realizar ingeniería inversa o crear obras derivadas.
+- Revender, sublicenciar o alojar el Backend en servidores de terceros.
+
+3. ALCANCE DE USO COMO SERVICIO (SaaS / API)
+El acceso al Backend desde interfaces cliente autorizadas (incluyendo, sin limitarse a,
+el frontend de Mundo IRE) constituye únicamente una licencia de consumo de servicio API
+sujeta a acuerdo comercial vigente, y en ningún caso implica cesión ni transferencia de
+propiedad intelectual o código fuente del Backend.
+
+4. EXENCIÓN DE GARANTÍAS / DISCLAIMER
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
+IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY.

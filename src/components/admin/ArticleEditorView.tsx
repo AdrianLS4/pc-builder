@@ -10,24 +10,39 @@ import {
   ImagePlus,
   Keyboard,
   Link as LinkIcon,
+  Loader2,
   Mic,
   Monitor,
   Mouse,
   Package,
   Plus,
+  Sparkles,
   Speaker,
   Square,
   Star,
   Trash2,
   Upload,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { useNotifications } from '../../context/NotificationContext';
+import { API_BASE_URL } from '../../services/apiConfig';
 import { supabase } from '../../services/supabaseClient';
+import { soundEffects } from '../../utils/soundEffects';
 import {
   AdminItemKind,
   convertImageFileToWebp,
   getImageLimitsForKind,
   validateArticleImagesCount,
 } from '../../utils/imageWebpConverter';
+import {
+  SuggestedSpecsPayload,
+  clearArticleDraft,
+  getInFlightSpecTask,
+  loadArticleDraft,
+  mergeDetailedSpecs,
+  registerInFlightSpecTask,
+  saveArticleDraft,
+} from '../../utils/editorDraftStorage';
 import {
   getBrandLogoUrl,
   loadSavedCustomBrands,
@@ -47,6 +62,7 @@ import {
   CATEGORY_SPEC_DEFAULTS,
   CATEGORY_SPEC_FIELDS,
   ComponentAdminCategory,
+  DetailedSpecItem,
   PERIPHERAL_SUBCATEGORY_OPTIONS,
   PeripheralSubcategory,
   articleFormSchema,
@@ -215,6 +231,20 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   onSubmitPayload,
 }) => {
   const isEditing = Boolean(article);
+  const { session } = useAuth();
+  const { notify } = useNotifications();
+  const [isSuggestingSpecs, setIsSuggestingSpecs] = useState(false);
+  const [hasRecoveredDraft, setHasRecoveredDraft] = useState(false);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const isMountedRef = useRef(true);
+  const draftHydratedRef = useRef(false);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
   const [customBrands, setCustomBrands] = useState<string[]>(() => loadSavedCustomBrands());
   const [brandSavedHint, setBrandSavedHint] = useState<string | null>(null);
   const [gallery, setGallery] = useState<GalleryEntry[]>(() =>
@@ -239,17 +269,21 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     handleSubmit,
     reset,
     watch,
+    getValues,
     setValue,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<ArticleFormValues>({
     resolver: zodResolver(articleFormSchema),
     defaultValues: articleToFormValues(article),
   });
 
   useEffect(() => {
-    const initialValues = articleToFormValues(article);
+    draftHydratedRef.current = false;
+    const savedDraft = loadArticleDraft(article?.id);
+    const initialValues = savedDraft ? savedDraft.values : articleToFormValues(article);
     reset(initialValues);
-    const initialEntries = extractArticleGallery(article).map((url, idx) => ({
+    const initialUrls = savedDraft ? savedDraft.remoteImages : extractArticleGallery(article);
+    const initialEntries = initialUrls.map((url, idx) => ({
       id: `existing-${idx}-${url}`,
       previewUrl: url,
       remoteUrl: url,
@@ -259,11 +293,73 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
       'images',
       initialEntries.map((item) => item.remoteUrl ?? item.previewUrl),
     );
+    setHasRecoveredDraft(Boolean(savedDraft));
+    setShowLeaveConfirm(false);
     setUrlDraft('');
     setUrlError(null);
     setImageError(null);
     setBrandSavedHint(null);
-  }, [article, reset, setValue]);
+    draftHydratedRef.current = true;
+
+    if (savedDraft) {
+      notify({
+        role: 'catalog',
+        variant: 'info',
+        title: 'Borrador recuperado',
+        description: 'Seguís exactamente donde lo dejaste.',
+      });
+    }
+
+    const pendingTask = getInFlightSpecTask(article?.id);
+    if (pendingTask) {
+      setIsSuggestingSpecs(true);
+      pendingTask
+        .then((suggested) => {
+          if (!isMountedRef.current) return;
+          const latest = getValues();
+          const baseSpecs = (latest.specs ?? {}) as Record<string, unknown>;
+          const mergedSpecs = applyAiSuggestionToSpecs(latest, baseSpecs, suggested);
+          setValue('specs', mergedSpecs, { shouldDirty: true, shouldValidate: false });
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (isMountedRef.current) setIsSuggestingSpecs(false);
+        });
+    }
+  }, [article, reset, setValue, getValues, notify]);
+
+  // Autoguardar borrador en localStorage para sobrevivir a F5 o volver atrás
+  useEffect(() => {
+    const subscription = watch((currentValues) => {
+      if (!draftHydratedRef.current) return;
+      const typed = currentValues as ArticleFormValues;
+      const hasAnyInput = Boolean(
+        typed.name?.trim() ||
+          typed.brand?.trim() ||
+          typed.priceUsd?.trim() ||
+          typed.stock?.trim() ||
+          (Array.isArray(typed.images) && typed.images.length > 0),
+      );
+      if (isDirty || hasRecoveredDraft || hasAnyInput) {
+        saveArticleDraft(article?.id, typed, typed.images ?? []);
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, [watch, article?.id, isDirty, hasRecoveredDraft]);
+
+  const hasUnsavedOrActiveWork =
+    isDirty || hasRecoveredDraft || isSuggestingSpecs || isUploading || isSubmitting || isConverting;
+
+  // Proteger contra recarga o cierre accidental de pestaña
+  useEffect(() => {
+    if (!hasUnsavedOrActiveWork || typeof window === 'undefined') return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedOrActiveWork]);
 
   const brandOptions = useMemo(
     () =>
@@ -326,6 +422,9 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   const selectedCategory = watch('category') as AdminCategory;
   const selectedPeripheralSub = watch('peripheralCategory') as PeripheralSubcategory;
   const currentSpecs = (watch('specs') ?? {}) as Record<string, unknown>;
+  const detailedSpecs = Array.isArray(currentSpecs.detailedSpecs)
+    ? (currentSpecs.detailedSpecs as DetailedSpecItem[])
+    : [];
   const limits = getImageLimitsForKind(itemKind);
   const effectiveSpecCategory: AdminCategory =
     itemKind === 'PERIPHERAL' ? 'PERIPHERAL' : selectedCategory === 'PERIPHERAL' ? 'CPU' : selectedCategory;
@@ -405,6 +504,215 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
       ? existing.filter((v) => v !== option)
       : [...existing, option];
     updateSpecField(key, next);
+  };
+
+  const addDetailedSpecRow = () => {
+    soundEffects.playClick();
+    updateSpecField('detailedSpecs', [...detailedSpecs, { label: '', value: '' }]);
+  };
+
+  const updateDetailedSpecRow = (
+    index: number,
+    field: 'label' | 'value',
+    nextValue: string,
+  ) => {
+    const next = detailedSpecs.map((row, idx) =>
+      idx === index ? { ...row, [field]: nextValue } : row,
+    );
+    updateSpecField('detailedSpecs', next);
+  };
+
+  const removeDetailedSpecRow = (index: number) => {
+    soundEffects.playClick();
+    updateSpecField(
+      'detailedSpecs',
+      detailedSpecs.filter((_, idx) => idx !== index),
+    );
+  };
+
+  const applyAiSuggestionToSpecs = (
+    formSnapshot: ArticleFormValues,
+    baseSpecs: Record<string, unknown>,
+    suggested: SuggestedSpecsPayload,
+  ): Record<string, unknown> => {
+    const effectiveCat: AdminCategory =
+      formSnapshot.itemKind === 'PERIPHERAL'
+        ? 'PERIPHERAL'
+        : formSnapshot.category === 'PERIPHERAL'
+          ? 'CPU'
+          : formSnapshot.category;
+
+    const nextSpecs: Record<string, unknown> = {
+      ...baseSpecs,
+      category: effectiveCat,
+    };
+
+    if (formSnapshot.itemKind === 'PERIPHERAL') {
+      nextSpecs.peripheralCategory = formSnapshot.peripheralCategory;
+      if (Array.isArray(suggested.highlights) && suggested.highlights.length > 0) {
+        const currentHighlights =
+          typeof baseSpecs.highlights === 'string' ? baseSpecs.highlights.trim() : '';
+        nextSpecs.highlights = currentHighlights || suggested.highlights.join('\n');
+      }
+    } else if (suggested.technicalFields && typeof suggested.technicalFields === 'object') {
+      // En componentes: rellena faltantes y corrige errores en los campos técnicos existentes
+      for (const field of CATEGORY_SPEC_FIELDS[effectiveCat] ?? []) {
+        const suggestedVal = suggested.technicalFields[field.key];
+        if (suggestedVal !== undefined && suggestedVal !== null && suggestedVal !== '') {
+          nextSpecs[field.key] = suggestedVal;
+        }
+      }
+    }
+
+    // Fusión inteligente: nunca borra filas existentes; solo completa vacías o suma datos faltantes
+    if (Array.isArray(suggested.detailedSpecs) && suggested.detailedSpecs.length > 0) {
+      const existingDetailed = Array.isArray(baseSpecs.detailedSpecs)
+        ? (baseSpecs.detailedSpecs as DetailedSpecItem[])
+        : [];
+      nextSpecs.detailedSpecs = mergeDetailedSpecs(existingDetailed, suggested.detailedSpecs);
+    }
+
+    return nextSpecs;
+  };
+
+  const handleSuggestSpecsWithAi = async () => {
+    const snapshot = getValues();
+    const productName = (snapshot.name ?? '').trim();
+    const productBrand = (snapshot.brand ?? '').trim();
+
+    if (productName.length < 2) {
+      notify({
+        role: 'catalog',
+        variant: 'warning',
+        title: 'Falta el nombre del producto',
+        description: 'Escribí primero el nombre para que la IA pueda buscar sus datos.',
+      });
+      triggerBong();
+      return;
+    }
+
+    if (!session?.access_token) {
+      notify({
+        role: 'security',
+        variant: 'error',
+        title: 'Sesión vencida',
+        description: 'Volvé a iniciar sesión para usar el asistente.',
+      });
+      return;
+    }
+
+    soundEffects.playClick();
+    setIsSuggestingSpecs(true);
+
+    const requestPromise: Promise<SuggestedSpecsPayload> = fetch(
+      `${API_BASE_URL}/admin/catalog/suggest-specs`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          name: productName,
+          brand: productBrand,
+          itemKind: snapshot.itemKind,
+          category: effectiveSpecCategory,
+          ...(snapshot.itemKind === 'PERIPHERAL'
+            ? { peripheralCategory: snapshot.peripheralCategory }
+            : {}),
+          existingSpecs: currentSpecs,
+        }),
+      },
+    ).then(async (res) => {
+      const json = (await res.json().catch(() => null)) as {
+        data?: SuggestedSpecsPayload;
+        error?: string;
+      } | null;
+      if (!res.ok || !json?.data) {
+        throw new Error(json?.error ?? 'No pudimos completar las especificaciones.');
+      }
+      return json.data;
+    });
+
+    registerInFlightSpecTask(article?.id, requestPromise);
+
+    try {
+      const suggested = await requestPromise;
+      const latestForm = isMountedRef.current
+        ? getValues()
+        : loadArticleDraft(article?.id)?.values ?? snapshot;
+      const baseSpecs = (latestForm.specs ?? {}) as Record<string, unknown>;
+      const mergedSpecs = applyAiSuggestionToSpecs(latestForm, baseSpecs, suggested);
+
+      // Persistir inmediatamente en borrador (sobrevive aunque el usuario haya salido o recargue)
+      saveArticleDraft(
+        article?.id,
+        { ...latestForm, specs: mergedSpecs },
+        latestForm.images ?? [],
+      );
+
+      if (isMountedRef.current) {
+        setValue('specs', mergedSpecs, { shouldDirty: true, shouldValidate: false });
+        setHasRecoveredDraft(true);
+        soundEffects.playSuccessChime();
+        notify({
+          role: 'catalog',
+          variant: 'info',
+          title:
+            snapshot.itemKind === 'COMPONENT'
+              ? 'Campos revisados y completados'
+              : 'Ficha sugerida lista',
+          description: 'Revisá los datos antes de guardar. Todavía no se guardó nada.',
+        });
+      } else {
+        notify({
+          role: 'catalog',
+          variant: 'info',
+          title: 'La IA terminó de completar el artículo',
+          description: 'Guardamos el borrador. Volvé al editor para revisarlo.',
+        });
+      }
+    } catch (err) {
+      notify({
+        role: 'catalog',
+        variant: 'error',
+        title: 'No se pudo completar con IA',
+        description: err instanceof Error ? err.message : 'Intentá de nuevo en unos segundos.',
+      });
+    } finally {
+      if (isMountedRef.current) {
+        setIsSuggestingSpecs(false);
+      }
+    }
+  };
+
+  const handleRequestExit = () => {
+    if (hasUnsavedOrActiveWork) {
+      soundEffects.playClick();
+      setShowLeaveConfirm(true);
+      return;
+    }
+    onCancel();
+  };
+
+  const handleDiscardDraftAndReset = () => {
+    soundEffects.playClick();
+    clearArticleDraft(article?.id);
+    const fresh = articleToFormValues(article);
+    reset(fresh);
+    const initialEntries = extractArticleGallery(article).map((url, idx) => ({
+      id: `existing-${idx}-${url}`,
+      previewUrl: url,
+      remoteUrl: url,
+    }));
+    setGallery(initialEntries);
+    setHasRecoveredDraft(false);
+    notify({
+      role: 'catalog',
+      variant: 'info',
+      title: 'Borrador descartado',
+      description: 'Volviste al estado original del formulario.',
+    });
   };
 
   const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -555,6 +863,8 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
 
       const payload = formValuesToPayload(normalizedValues, resolvedUrls);
       await onSubmitPayload(payload, article?.id ?? null);
+      clearArticleDraft(article?.id);
+      setHasRecoveredDraft(false);
     } catch (err) {
       setImageError(err instanceof Error ? err.message : 'Error subiendo imágenes.');
     } finally {
@@ -578,14 +888,25 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         {/* Top Bar + Toggle Componente / Periférico */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-[#2e2e2e]">
           <div className="space-y-2">
-            <button
-              type="button"
-              onClick={onCancel}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#181818]/70 px-3 py-1.5 text-xs font-medium text-[#d4ddd0] hover:border-lime-300/40 hover:text-white cursor-pointer"
-            >
-              <ArrowLeft size={14} />
-              Volver al catálogo
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleRequestExit}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#181818]/70 px-3 py-1.5 text-xs font-medium text-[#d4ddd0] hover:border-lime-300/40 hover:text-white cursor-pointer"
+              >
+                <ArrowLeft size={14} />
+                Volver al catálogo
+              </button>
+              {hasRecoveredDraft && (
+                <button
+                  type="button"
+                  onClick={handleDiscardDraftAndReset}
+                  className="rounded-xl border border-amber-300/25 bg-amber-300/10 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-300/20 cursor-pointer"
+                >
+                  Descartar borrador
+                </button>
+              )}
+            </div>
             <div>
               <span className="text-[11px] font-mono uppercase tracking-widest text-lime-300 block">
                 {isEditing ? 'Editando Artículo' : 'Nuevo Artículo'} · Mundo IRE
@@ -764,12 +1085,28 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             </section>
 
             {/* Specs Dinámicas */}
-            <section className="relative z-10 rounded-2xl border border-[#2a2a2a] bg-[#161616]/85 backdrop-blur-md p-6 space-y-4">
-              <h2 className="text-xs font-mono uppercase tracking-wider text-lime-300">
-                {itemKind === 'PERIPHERAL'
-                  ? `2. Descripción del Periférico (${selectedPeripheralSub})`
-                  : `2. Especificaciones Técnicas (${effectiveSpecCategory})`}
-              </h2>
+            <section className="relative z-10 rounded-2xl border border-[#2a2a2a] bg-[#161616]/85 backdrop-blur-md p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-xs font-mono uppercase tracking-wider text-lime-300">
+                  {itemKind === 'PERIPHERAL'
+                    ? `2. Detalles del Periférico (${selectedPeripheralSub})`
+                    : `2. Especificaciones Técnicas (${effectiveSpecCategory})`}
+                </h2>
+
+                <button
+                  type="button"
+                  disabled={isSuggestingSpecs || busy}
+                  onClick={() => void handleSuggestSpecsWithAi()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-lime-300/35 bg-lime-300/10 px-3 py-1.5 text-xs font-semibold text-lime-200 transition-all hover:border-lime-300/60 hover:bg-lime-300/20 disabled:opacity-45 cursor-pointer"
+                >
+                  {isSuggestingSpecs ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Sparkles size={14} />
+                  )}
+                  {isSuggestingSpecs ? 'Buscando datos...' : 'Completar con IA'}
+                </button>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {specFields.map((field) => {
@@ -890,6 +1227,61 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                     </BongContainer>
                   );
                 })}
+              </div>
+
+              {/* Ficha técnica detallada tipo Mercado Libre (rellenable por IA y editable) */}
+              <div className="pt-4 border-t border-[#262626] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-semibold text-[#fafafa]">
+                      Ficha detallada del producto
+                    </h3>
+                    <p className="text-[11px] text-[#89958a]">
+                      Se muestra en la página del producto. Podés llenarla con IA o escribirla a mano.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={addDetailedSpecRow}
+                    disabled={detailedSpecs.length >= 24}
+                    className="inline-flex items-center gap-1 rounded-xl border border-[#333] bg-[#1c1c1c] px-2.5 py-1.5 text-[11px] font-medium text-[#d4ddd0] hover:border-lime-300/40 hover:text-white disabled:opacity-40 cursor-pointer"
+                  >
+                    <Plus size={12} />
+                    Agregar dato
+                  </button>
+                </div>
+
+                {detailedSpecs.length > 0 && (
+                  <div className="space-y-2">
+                    {detailedSpecs.map((row, idx) => (
+                      <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                        <input
+                          type="text"
+                          value={row.label}
+                          onChange={(e) => updateDetailedSpecRow(idx, 'label', e.target.value)}
+                          placeholder="Ej. Tamaño de pantalla"
+                          className="sm:col-span-5 rounded-xl border border-[#2a2a2a] bg-[#111] px-3 py-2 text-xs text-[#fafafa] placeholder:text-[#667064] focus:border-lime-300/60 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={row.value}
+                          onChange={(e) => updateDetailedSpecRow(idx, 'value', e.target.value)}
+                          placeholder="Ej. 27 pulgadas"
+                          className="sm:col-span-6 rounded-xl border border-[#2a2a2a] bg-[#111] px-3 py-2 text-xs text-[#fafafa] placeholder:text-[#667064] focus:border-lime-300/60 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeDetailedSpecRow(idx)}
+                          title="Quitar fila"
+                          aria-label="Quitar fila"
+                          className="sm:col-span-1 flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-[#181818] text-[#89958a] hover:border-red-400/35 hover:text-red-300 transition-colors cursor-pointer justify-self-end"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </section>
           </div>
@@ -1065,8 +1457,8 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
               </button>
               <button
                 type="button"
-                disabled={busy}
-                onClick={onCancel}
+                disabled={isUploading || isSubmitting}
+                onClick={handleRequestExit}
                 className="w-full rounded-xl border border-[#333] bg-[#202020] px-4 py-2.5 text-xs font-medium text-[#d4d4d4] hover:bg-[#2a2a2a] cursor-pointer disabled:opacity-45"
               >
                 Cancelar y volver
@@ -1075,6 +1467,64 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           </div>
         </form>
       </div>
+
+      {/* Confirmación al salir con cambios o proceso de IA en curso */}
+      {showLeaveConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="leave-editor-title"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[#2e2e2e] bg-[#161616] p-6 space-y-4 shadow-2xl">
+            <div className="space-y-1.5">
+              <h3 id="leave-editor-title" className="text-base font-semibold text-[#fafafa]">
+                {isSuggestingSpecs
+                  ? 'La IA todavía está trabajando'
+                  : 'Tenés cambios sin guardar'}
+              </h3>
+              <p className="text-xs text-[#a8b3a6] leading-relaxed">
+                {isSuggestingSpecs
+                  ? 'Si salís ahora, podés guardar el borrador y los datos que termine la IA te van a esperar al volver.'
+                  : 'Podés guardar tu progreso como borrador para seguir después, o descartarlo y salir.'}
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  clearArticleDraft(article?.id);
+                  setShowLeaveConfirm(false);
+                  onCancel();
+                }}
+                className="px-3.5 py-2 rounded-xl border border-red-500/30 bg-red-950/20 text-xs font-medium text-red-300 hover:bg-red-950/40 cursor-pointer"
+              >
+                Descartar y salir
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const snap = getValues();
+                  saveArticleDraft(article?.id, snap, snap.images ?? []);
+                  setShowLeaveConfirm(false);
+                  onCancel();
+                }}
+                className="px-3.5 py-2 rounded-xl border border-[#333] bg-[#222] text-xs font-medium text-[#e5eee1] hover:border-lime-300/40 cursor-pointer"
+              >
+                Guardar borrador y salir
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLeaveConfirm(false)}
+                className="px-4 py-2 rounded-xl bg-[#c5e964] hover:bg-[#d8f685] text-xs font-bold text-[#17200b] cursor-pointer"
+              >
+                Seguir editando
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

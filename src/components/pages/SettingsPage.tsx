@@ -4,6 +4,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   KeyRound,
   Lock,
   LogOut,
@@ -20,7 +21,9 @@ import { supabase } from '../../services/supabaseClient';
 import { soundEffects } from '../../utils/soundEffects';
 import {
   AdminAiKeyStatus,
+  DEFAULT_EXCEL_MAPPING,
   DEFAULT_SITE_SETTINGS,
+  ExcelColumnMapping,
   PublicSiteSettings,
   SocialLinkItem,
   SocialPlatform,
@@ -30,8 +33,9 @@ import {
   updateGeminiApiKey,
   updatePublicSiteSettings,
 } from '../../services/siteSettingsApi';
+import { ExcelMappingConfigurator } from '../admin/ExcelMappingConfigurator';
 
-type SettingsSection = 'whatsapp' | 'socials' | 'security' | 'ai-key';
+type SettingsSection = 'whatsapp' | 'socials' | 'excel' | 'security' | 'ai-key';
 
 const SOCIAL_PLATFORM_OPTIONS: { value: SocialPlatform; label: string; placeholder: string }[] = [
   { value: 'instagram', label: 'Instagram', placeholder: 'https://www.instagram.com/tu_cuenta/' },
@@ -123,6 +127,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   // Estado compartido de settings del backend
   const [whatsappPhone, setWhatsappPhone] = useState(siteSettings.whatsappPhone);
   const [socialLinks, setSocialLinks] = useState<SocialLinkItem[]>(siteSettings.socialLinks);
+  const [excelMapping, setExcelMapping] = useState<ExcelColumnMapping>(DEFAULT_EXCEL_MAPPING);
   const [aiKeyStatus, setAiKeyStatus] = useState<AdminAiKeyStatus>({
     hasCustomKey: false,
     maskedHint: null,
@@ -173,6 +178,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         setWhatsappPhone(data.whatsappPhone);
         setSocialLinks(data.socialLinks);
         setAiKeyStatus(data.aiKey);
+        if (data.excelMapping) setExcelMapping(data.excelMapping);
       })
       .catch(() => {
         // Mantiene fallback local si aún no existe la migración
@@ -204,6 +210,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       title: 'Redes Sociales',
       subtitle: 'Links visibles en el pie de página',
       icon: <Share2 size={18} />,
+      adminOnly: true,
+    },
+    {
+      id: 'excel',
+      title: 'Columnas de Excel',
+      subtitle: 'Elegí qué columnas leer al importar',
+      icon: <FileSpreadsheet size={18} />,
       adminOnly: true,
     },
     {
@@ -747,6 +760,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </button>
                 </div>
               </form>
+            )}
+
+            {activeSection === 'excel' && isAdmin && (
+              <ExcelMappingConfigurator
+                accessToken={session?.access_token}
+                initialMapping={excelMapping}
+                onSaved={setExcelMapping}
+              />
             )}
 
             {activeSection === 'security' && (

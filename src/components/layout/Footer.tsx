@@ -47,12 +47,14 @@ function renderSocialIcon(platform: SocialPlatform): React.ReactNode {
 
 interface FooterProps {
   socialLinks?: SocialLinkItem[];
+  variant?: 'dark' | 'store';
   onNavigate?: (page: ActivePage) => void;
   onOpenCookieSettings?: () => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({
   socialLinks = DEFAULT_SITE_SETTINGS.socialLinks,
+  variant = 'dark',
   onNavigate,
   onOpenCookieSettings,
 }) => {
@@ -62,7 +64,7 @@ export const Footer: React.FC<FooterProps> = ({
   };
 
   return (
-    <footer className="ire-footer">
+    <footer className={`ire-footer ${variant === 'store' ? 'ire-footer-store' : ''}`}>
       <div className="ire-footer-inner">
         <div className="ire-footer-brand" aria-label="Mundo IRE">
           <span>MUNDO</span><strong>IRE</strong>

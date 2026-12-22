@@ -233,8 +233,11 @@ export class AnalyzeCatalogExcelCommand {
     this.chunkSize = chunkSize;
   }
 
-  public async execute(fileBuffer: ArrayBuffer): Promise<AnalyzeCatalogResult> {
-    const extraction = await this.excelExtractor.extractFromBuffer(fileBuffer);
+  public async execute(
+    fileBuffer: ArrayBuffer,
+    mapping?: import('../../domain/ports.ts').ExcelColumnMapping,
+  ): Promise<AnalyzeCatalogResult> {
+    const extraction = await this.excelExtractor.extractFromBuffer(fileBuffer, mapping);
     const extractedComponents: HardwareComponent[] = [];
 
     for (let i = 0; i < extraction.items.length; i += this.chunkSize) {
@@ -320,8 +323,11 @@ export class ImportCatalogExcelCommand {
     this.chunkSize = chunkSize;
   }
 
-  public async execute(fileBuffer: ArrayBuffer): Promise<ImportCatalogResult> {
-    const extraction = await this.excelExtractor.extractFromBuffer(fileBuffer);
+  public async execute(
+    fileBuffer: ArrayBuffer,
+    mapping?: import('../../domain/ports.ts').ExcelColumnMapping,
+  ): Promise<ImportCatalogResult> {
+    const extraction = await this.excelExtractor.extractFromBuffer(fileBuffer, mapping);
     let totalComponentsExtracted = 0;
     let upsertedCount = 0;
     let batchesProcessed = 0;

@@ -132,6 +132,18 @@ export function normalizeAdminComponentSpecs(
   const galleryMeta =
     galleryImages && galleryImages.length > 0 ? { galleryImages: [...galleryImages] } : {};
 
+  const rawDetailed = Array.isArray(raw.detailedSpecs) ? raw.detailedSpecs : [];
+  const normalizedDetailedSpecs = rawDetailed
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+    .map((entry) => ({
+      label: typeof entry.label === 'string' ? entry.label.trim().slice(0, 60) : '',
+      value: typeof entry.value === 'string' ? entry.value.trim().slice(0, 140) : '',
+    }))
+    .filter((entry) => entry.label.length > 0 && entry.value.length > 0)
+    .slice(0, 24);
+  const detailedSpecsMeta =
+    normalizedDetailedSpecs.length > 0 ? { detailedSpecs: normalizedDetailedSpecs } : {};
+
   if (category === 'PERIPHERAL') {
     const sub = PERIPHERAL_SUBCATEGORIES.includes(
       String(raw.peripheralCategory) as (typeof PERIPHERAL_SUBCATEGORIES)[number],
@@ -145,6 +157,7 @@ export function normalizeAdminComponentSpecs(
       ...(typeof raw.highlights === 'string' && raw.highlights.trim()
         ? { highlights: raw.highlights.trim() }
         : {}),
+      ...detailedSpecsMeta,
       ...galleryMeta,
     } as unknown as ComponentSpecs;
   }
@@ -264,5 +277,5 @@ export function normalizeAdminComponentSpecs(
       break;
   }
 
-  return { ...base, ...galleryMeta } as ComponentSpecs;
+  return { ...base, ...detailedSpecsMeta, ...galleryMeta } as ComponentSpecs;
 }

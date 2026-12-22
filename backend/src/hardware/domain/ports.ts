@@ -79,8 +79,20 @@ export interface CatalogExtractionResult {
   readonly unrecognizedRowsCount: number;
 }
 
+export interface ExcelColumnMapping {
+  readonly mode: 'auto' | 'manual';
+  readonly nameCol: string;
+  readonly skuCol?: string;
+  readonly brandCol?: string;
+  readonly priceCol: string;
+  readonly imageCol?: string;
+}
+
 export interface ExcelCatalogExtractorPort {
-  extractFromBuffer(buffer: ArrayBuffer | Uint8Array): Promise<CatalogExtractionResult>;
+  extractFromBuffer(
+    buffer: ArrayBuffer | Uint8Array,
+    mapping?: ExcelColumnMapping,
+  ): Promise<CatalogExtractionResult>;
 }
 
 /**

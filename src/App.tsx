@@ -15,6 +15,8 @@ import { COMPONENTS_CATALOG, PRESET_BUILDS } from './data/componentsData';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { HomePage } from './components/pages/HomePage';
+import { StoreHomePage } from './components/pages/StoreHomePage';
+import { ProductDetailPage } from './components/pages/ProductDetailPage';
 import { HowItWorksPage } from './components/pages/HowItWorksPage';
 import { BuilderPage } from './components/pages/BuilderPage';
 import { GuidePage } from './components/pages/GuidePage';
@@ -26,6 +28,7 @@ import { LegalPage } from './components/pages/LegalPage';
 import { CookieConsentBanner } from './components/common/CookieConsentBanner';
 import { WizardPage, wizardStorage } from './components/wizard';
 import { useAuth } from './context/AuthContext';
+import { useLoadingOverlay } from './context/LoadingOverlayContext';
 import { soundEffects } from './utils/soundEffects';
 import { recentBuildsStorage } from './utils/recentBuildsStorage';
 import {
@@ -39,6 +42,11 @@ import {
   PublicSiteSettings,
   fetchPublicSiteSettings,
 } from './services/siteSettingsApi';
+import {
+  StoreProduct,
+  fetchStoreCatalog,
+  mapComponentItemToStoreProduct,
+} from './services/storeCatalogApi';
 import { setActiveSellerWhatsappNumber } from './utils/whatsappShare';
 
 const getInitialPage = (): ActivePage => {
@@ -126,11 +134,25 @@ const getInitialPage = (): ActivePage => {
   if (path === '/settings' || path === '/configuracion' || hash.includes('settings')) {
     return 'settings';
   }
-  return 'home';
+  if (path.startsWith('/producto/')) {
+    return 'product';
+  }
+  if (path === '/pc-builder' || path === '/armador-home') {
+    return 'home';
+  }
+  return 'store';
+};
+
+const getInitialProductId = (): string | null => {
+  if (typeof window === 'undefined') return null;
+  const match = window.location.pathname.match(/^\/producto\/([^/]+)/i);
+  return match ? decodeURIComponent(match[1]) : null;
 };
 
 const pageToPath: Record<ActivePage, string> = {
-  home: '/',
+  store: '/',
+  product: '/producto',
+  home: '/pc-builder',
   wizard: '/wizard',
   builder: '/builder',
   guide: '/guia',
@@ -147,8 +169,14 @@ const pageToPath: Record<ActivePage, string> = {
 
 export default function App() {
   const { user } = useAuth();
+  const { playTransitionLoader, runWithLoader } = useLoadingOverlay();
   const [activePage, setActivePage] = useState<ActivePage>(getInitialPage);
+  const [contactOrigin, setContactOrigin] = useState<'store' | 'builder'>('store');
   const [catalog, setCatalog] = useState<ComponentItem[]>(COMPONENTS_CATALOG);
+  const [storeProducts, setStoreProducts] = useState<StoreProduct[]>(() =>
+    COMPONENTS_CATALOG.map(mapComponentItemToStoreProduct),
+  );
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(getInitialProductId);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [sharedAiEvaluation, setSharedAiEvaluation] = useState<AiBuildEvaluation | null>(null);
@@ -180,8 +208,12 @@ export default function App() {
   const refreshCatalog = async () => {
     setCatalogLoading(true);
     try {
-      const remoteCatalog = await hardwareApiClient.fetchCatalog();
+      const [remoteCatalog, remoteStore] = await Promise.all([
+        hardwareApiClient.fetchCatalog(),
+        fetchStoreCatalog(COMPONENTS_CATALOG),
+      ]);
       setCatalog(remoteCatalog);
+      setStoreProducts(remoteStore);
       setCatalogError(null);
     } catch (error) {
       setCatalogError(error instanceof Error ? error.message : 'No se pudo cargar el catálogo.');
@@ -209,24 +241,38 @@ export default function App() {
 
     const handlePopState = () => {
       setActivePage(getInitialPage());
+      setSelectedProductId(getInitialProductId());
     };
     window.addEventListener('popstate', handlePopState);
 
-    hardwareApiClient
-      .fetchCatalog()
-      .then((remoteCatalog) => {
+    void runWithLoader(
+      async () => {
+        const [remoteCatalog, remoteStore] = await Promise.all([
+          hardwareApiClient.fetchCatalog().catch((error) => {
+            if (active) {
+              setCatalogError(
+                error instanceof Error ? error.message : 'No se pudo cargar el catálogo.',
+              );
+            }
+            return null;
+          }),
+          fetchStoreCatalog(COMPONENTS_CATALOG),
+        ]);
+
         if (active) {
-          setCatalog(remoteCatalog);
-          setCatalogError(null);
+          if (remoteCatalog) {
+            setCatalog(remoteCatalog);
+            setCatalogError(null);
+          }
+          setStoreProducts(remoteStore);
           setCatalogLoading(false);
         }
-      })
-      .catch((error) => {
-        if (active) {
-          setCatalogError(error instanceof Error ? error.message : 'No se pudo cargar el catálogo.');
-          setCatalogLoading(false);
-        }
-      });
+      },
+      {
+        label: 'Cargando catálogo de productos...',
+        minDurationMs: 1100,
+      },
+    );
 
     // Detectar si el usuario entra a través de un enlace de ensamble compartido
     const path = window.location.pathname;
@@ -301,7 +347,7 @@ export default function App() {
   }, [build, buildName, includeAssemblyService, sharedCode, sharedAiEvaluation, targetBudgetUsd, summaryOrigin, cookieConsent]);
 
   // Navegación con sincronización de URL en el navegador
-  const handleNavigate = (page: ActivePage, overrideShareCode?: string | null) => {
+  const applyNavigation = (page: ActivePage, overrideShareCode?: string | null) => {
     setActivePage(page);
     if (page === 'builder') {
       setSummaryOrigin('builder');
@@ -319,6 +365,31 @@ export default function App() {
       window.history.pushState({ page }, '', targetPath);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNavigate = (page: ActivePage, overrideShareCode?: string | null) => {
+    if (page === 'contact') {
+      const fromStore = activePage === 'store' || activePage === 'product';
+      setContactOrigin(fromStore ? 'store' : 'builder');
+    }
+
+    const isEnteringBuilderFromStore =
+      (activePage === 'store' || activePage === 'product') &&
+      (page === 'home' || page === 'builder');
+    const isEnteringWizard = activePage !== 'wizard' && page === 'wizard';
+
+    if (isEnteringBuilderFromStore || isEnteringWizard) {
+      void playTransitionLoader({
+        label: isEnteringWizard
+          ? 'Preparando el asistente guiado...'
+          : 'Preparando el Armador PC...',
+        durationMs: 1250,
+        onReady: () => applyNavigation(page, overrideShareCode),
+      });
+      return;
+    }
+
+    applyNavigation(page, overrideShareCode);
   };
 
   const handleSelectComponent = (
@@ -420,17 +491,62 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleOpenStoreProduct = (product: StoreProduct) => {
+    setSelectedProductId(product.id);
+    setActivePage('product');
+    if (typeof window !== 'undefined') {
+      window.history.pushState(
+        { page: 'product', productId: product.id },
+        '',
+        `/producto/${encodeURIComponent(product.id)}`,
+      );
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const activeStoreProduct =
+    storeProducts.find((p) => p.id === selectedProductId) ?? storeProducts[0] ?? null;
+
+  const isLightSurface =
+    activePage === 'store' ||
+    activePage === 'product' ||
+    (activePage === 'contact' && contactOrigin === 'store');
+
   return (
-    <div className="min-h-screen bg-transparent text-[#fafafa] flex flex-col font-sans selection:bg-[#3ecf8e]/30 selection:text-[#3ecf8e]">
+    <div
+      className={`min-h-screen flex flex-col font-sans selection:bg-[#3ecf8e]/30 selection:text-[#3ecf8e] ${
+        isLightSurface
+          ? 'bg-white text-[#111111]'
+          : 'bg-transparent text-[#fafafa]'
+      }`}
+    >
       {/* Navegación de Mundo IRE */}
       <Navbar
         activePage={activePage}
+        isLightSurface={isLightSurface}
         onNavigate={handleNavigate}
         build={build}
       />
 
       {/* Main Page Content */}
       <main className="flex-1">
+        {activePage === 'store' && (
+          <StoreHomePage
+            products={storeProducts}
+            onOpenProduct={handleOpenStoreProduct}
+            onNavigate={handleNavigate}
+          />
+        )}
+
+        {activePage === 'product' && activeStoreProduct && (
+          <ProductDetailPage
+            product={activeStoreProduct}
+            allProducts={storeProducts}
+            onBack={() => handleNavigate('store')}
+            onSelectProduct={handleOpenStoreProduct}
+          />
+        )}
+
         {activePage === 'home' && (
           <HomePage
             onNavigate={handleNavigate}
@@ -514,7 +630,11 @@ export default function App() {
         )}
 
         {activePage === 'contact' && (
-          <ContactPage onNavigate={handleNavigate} build={build} />
+          <ContactPage
+            onNavigate={handleNavigate}
+            build={build}
+            context={contactOrigin}
+          />
         )}
 
         {(activePage === 'privacy' || activePage === 'terms' || activePage === 'cookies') && (
@@ -567,6 +687,7 @@ export default function App() {
       {/* Footer */}
       <Footer
         socialLinks={siteSettings.socialLinks}
+        variant={isLightSurface ? 'store' : 'dark'}
         onNavigate={handleNavigate}
         onOpenCookieSettings={() => setIsCookieBannerOpen(true)}
       />

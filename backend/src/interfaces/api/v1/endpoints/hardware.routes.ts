@@ -21,6 +21,9 @@ hardwareRoutes.get('/catalog', zValidator('query', CatalogQuerySchema), async (c
     ...(filter.minPriceUsd !== undefined ? { minPriceUsd: filter.minPriceUsd } : {}),
     ...(filter.maxPriceUsd !== undefined ? { maxPriceUsd: filter.maxPriceUsd } : {}),
     ...(filter.inStockOnly !== undefined ? { inStockOnly: filter.inStockOnly } : {}),
+    ...(filter.includePeripherals !== undefined
+      ? { includePeripherals: filter.includePeripherals }
+      : {}),
   });
 
   return c.json({ data: items, count: items.length });

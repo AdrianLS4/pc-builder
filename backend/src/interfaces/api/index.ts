@@ -1,3 +1,9 @@
+/**
+ * Copyright (c) 2026 Adrian Sandoval. All Rights Reserved.
+ * Proprietary & Confidential — Licensed under backend/LICENSE.
+ * Unauthorized copying, redistribution, or source transfer is strictly prohibited.
+ */
+
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { buildRequestContainer } from './dependencies.ts';

@@ -1,6 +1,11 @@
-MIT License
+MIT License (Frontend Only — Excludes /backend)
 
 Copyright (c) 2026 Adrian Sandoval
+
+NOTICE: This MIT License applies ONLY to the frontend interface files outside `/backend`.
+All source code, APIs, compatibility engines, AI prompts, and database migrations inside
+`/backend` are strictly PROPRIETARY SOFTWARE owned exclusively by Adrian Sandoval under
+`backend/LICENSE` (All Rights Reserved). No rights to `/backend` are granted under MIT.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

@@ -106,6 +106,8 @@ export interface AiBuildEvaluation {
 }
 
 export type ActivePage =
+  | 'store'
+  | 'product'
   | 'home'
   | 'wizard'
   | 'how-it-works'

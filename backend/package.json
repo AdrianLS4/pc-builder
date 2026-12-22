@@ -2,6 +2,8 @@
   "name": "pcbuilder-backend",
   "version": "1.0.0",
   "private": true,
+  "author": "Adrian Sandoval",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --port 8790",

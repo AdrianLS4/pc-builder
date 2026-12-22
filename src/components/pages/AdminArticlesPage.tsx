@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FileSpreadsheet, Plus } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
+import { useLoadingOverlay } from '../../context/LoadingOverlayContext';
 import { supabase } from '../../services/supabaseClient';
 import { ComponentItem } from '../../types/pcBuilder';
 import { soundEffects } from '../../utils/soundEffects';
@@ -108,6 +109,7 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
 }) => {
   const { session } = useAuth();
   const { notify } = useNotifications();
+  const { runWithLoader } = useLoadingOverlay();
   const [adminArticles, setAdminArticles] = useState<AdminArticleRecord[]>([]);
   const [isLoadingArticles, setIsLoadingArticles] = useState<boolean>(true);
   const [showImportSection, setShowImportSection] = useState<boolean>(false);
@@ -165,35 +167,46 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
     [catalog],
   );
 
-  const loadAdminArticles = useCallback(async () => {
+  const loadAdminArticles = useCallback(async (withOverlay = false) => {
     setIsLoadingArticles(true);
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 6000);
-    try {
-      if (session?.access_token) {
-        const res = await fetch(`${API_BASE_URL}/admin/catalog/components`, {
-          headers: { Authorization: `Bearer ${session.access_token}` },
-          signal: controller.signal,
-        });
-        if (res.ok) {
-          const json = (await res.json()) as { data?: AdminArticleRecord[] };
-          if (Array.isArray(json.data)) {
-            setAdminArticles(json.data);
-            return;
+    const executeFetch = async () => {
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 6000);
+      try {
+        if (session?.access_token) {
+          const res = await fetch(`${API_BASE_URL}/admin/catalog/components`, {
+            headers: { Authorization: `Bearer ${session.access_token}` },
+            signal: controller.signal,
+          });
+          if (res.ok) {
+            const json = (await res.json()) as { data?: AdminArticleRecord[] };
+            if (Array.isArray(json.data)) {
+              setAdminArticles(json.data);
+              return;
+            }
           }
         }
+        setAdminArticles(fallbackArticles);
+      } catch {
+        setAdminArticles(fallbackArticles);
+      } finally {
+        window.clearTimeout(timeoutId);
+        setIsLoadingArticles(false);
       }
-      setAdminArticles(fallbackArticles);
-    } catch {
-      setAdminArticles(fallbackArticles);
-    } finally {
-      window.clearTimeout(timeoutId);
-      setIsLoadingArticles(false);
+    };
+
+    if (withOverlay) {
+      await runWithLoader(executeFetch, {
+        label: 'Cargando productos del catálogo...',
+        minDurationMs: 1050,
+      });
+    } else {
+      await executeFetch();
     }
-  }, [fallbackArticles, session?.access_token]);
+  }, [fallbackArticles, session?.access_token, runWithLoader]);
 
   useEffect(() => {
-    void loadAdminArticles();
+    void loadAdminArticles(true);
   }, [loadAdminArticles]);
 
   const displayedArticles = adminArticles.length > 0 ? adminArticles : fallbackArticles;
@@ -235,30 +248,39 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
     setFormServerError(null);
 
     try {
-      const endpoint = editingId
-        ? `${API_BASE_URL}/admin/catalog/components/${editingId}`
-        : `${API_BASE_URL}/admin/catalog/components`;
-      const method = editingId ? 'PATCH' : 'POST';
+      await runWithLoader(
+        async () => {
+          const endpoint = editingId
+            ? `${API_BASE_URL}/admin/catalog/components/${editingId}`
+            : `${API_BASE_URL}/admin/catalog/components`;
+          const method = editingId ? 'PATCH' : 'POST';
 
-      const response = await fetch(endpoint, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${session.access_token}`,
+          const response = await fetch(endpoint, {
+            method,
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${session.access_token}`,
+            },
+            body: JSON.stringify(payload),
+          });
+
+          const json = (await response.json().catch(() => ({}))) as { error?: string };
+          if (!response.ok) {
+            throw new Error(json.error || 'No se pudo guardar el artículo.');
+          }
+
+          await Promise.all([loadAdminArticles(), onRefreshCatalog()]);
         },
-        body: JSON.stringify(payload),
-      });
-
-      const json = (await response.json().catch(() => ({}))) as { error?: string };
-      if (!response.ok) {
-        throw new Error(json.error || 'No se pudo guardar el artículo.');
-      }
+        {
+          label: editingId ? 'Guardando cambios...' : 'Guardando nuevo artículo...',
+          minDurationMs: 1150,
+        },
+      );
 
       soundEffects.playSuccessChime();
       setActiveView('list');
       setEditingArticle(null);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      await Promise.all([loadAdminArticles(), onRefreshCatalog()]);
       notify({
         role: 'catalog',
         variant: 'success',
@@ -312,22 +334,32 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({
     setDeleteError(null);
 
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/admin/catalog/components/${deletingArticle.id}`,
+      const deletedName = deletingArticle.name;
+      const targetId = deletingArticle.id;
+      await runWithLoader(
+        async () => {
+          const response = await fetch(
+            `${API_BASE_URL}/admin/catalog/components/${targetId}`,
+            {
+              method: 'DELETE',
+              headers: { Authorization: `Bearer ${session.access_token}` },
+            },
+          );
+          const json = (await response.json().catch(() => ({}))) as { error?: string };
+          if (!response.ok) {
+            throw new Error(json.error || 'No se pudo eliminar el artículo.');
+          }
+
+          await Promise.all([loadAdminArticles(), onRefreshCatalog()]);
+        },
         {
-          method: 'DELETE',
-          headers: { Authorization: `Bearer ${session.access_token}` },
+          label: 'Eliminando artículo...',
+          minDurationMs: 1100,
         },
       );
-      const json = (await response.json().catch(() => ({}))) as { error?: string };
-      if (!response.ok) {
-        throw new Error(json.error || 'No se pudo eliminar el artículo.');
-      }
 
-      const deletedName = deletingArticle.name;
       soundEffects.playClick();
       setDeletingArticle(null);
-      await Promise.all([loadAdminArticles(), onRefreshCatalog()]);
       notify({
         role: 'catalog',
         variant: 'info',

@@ -28,6 +28,50 @@ export interface PublicSiteSettings {
 
 export const DEFAULT_WHATSAPP_PHONE = '584241734756';
 
+export interface ExcelColumnMappingSettings {
+  mode: 'auto' | 'manual';
+  nameCol: string;
+  skuCol: string;
+  brandCol: string;
+  priceCol: string;
+  imageCol: string;
+}
+
+export const DEFAULT_EXCEL_COLUMN_MAPPING: ExcelColumnMappingSettings = {
+  mode: 'auto',
+  nameCol: 'A',
+  skuCol: 'B',
+  brandCol: 'C',
+  priceCol: 'D',
+  imageCol: 'G',
+};
+
+const RequiredExcelColSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .refine((v) => /^[A-Z]$/.test(v), 'Elegí una columna válida (A-Z)');
+
+const OptionalExcelColSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .refine((v) => v === '' || /^[A-Z]$/.test(v), 'Elegí una columna válida (A-Z) o dejala vacía');
+
+export const ExcelColumnMappingSchema = z
+  .object({
+    mode: z.enum(['auto', 'manual']),
+    nameCol: RequiredExcelColSchema,
+    skuCol: OptionalExcelColSchema.default(''),
+    brandCol: OptionalExcelColSchema.default(''),
+    priceCol: RequiredExcelColSchema,
+    imageCol: OptionalExcelColSchema.default(''),
+  })
+  .refine((d) => d.nameCol !== d.priceCol, {
+    path: ['priceCol'],
+    message: 'El precio no puede estar en la misma columna que el nombre',
+  });
+
 export const DEFAULT_SOCIAL_LINKS: SocialLinkItem[] = [
   {
     id: 'instagram-default',

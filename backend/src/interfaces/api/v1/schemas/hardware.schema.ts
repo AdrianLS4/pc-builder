@@ -20,6 +20,10 @@ export const CatalogQuerySchema = z.object({
     .enum(['true', 'false'])
     .transform((v) => v === 'true')
     .optional(),
+  includePeripherals: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
 });
 
 export const BuildSelectionRequestSchema = z.object({

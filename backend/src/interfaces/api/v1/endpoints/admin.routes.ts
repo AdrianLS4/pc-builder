@@ -1,6 +1,15 @@
 import { Hono } from 'hono';
+import {
+  SuggestSpecsRequestSchema,
+  suggestProductSpecsWithAi,
+} from '../../../../hardware/infrastructure/ai/spec-suggester.ts';
+import { ExcelJsCatalogExtractor } from '../../../../hardware/infrastructure/excel/exceljs-extractor.ts';
 import { type AppEnv, requireAdmin, requireAuth } from '../../middlewares/auth.middleware.ts';
-import { adminSettingsRoutes } from './settings.routes.ts';
+import {
+  adminSettingsRoutes,
+  readExcelColumnMapping,
+  resolveEffectiveGeminiApiKey,
+} from './settings.routes.ts';
 import {
   CreateAdminComponentSchema,
   UpdateAdminComponentSchema,
@@ -35,6 +44,17 @@ async function extractExcelBuffer(c: any): Promise<ArrayBuffer | { error: string
   return buffer;
 }
 
+adminRoutes.post('/catalog/preview-excel-grid', async (c) => {
+  const bufferOrError = await extractExcelBuffer(c);
+  if ('error' in bufferOrError) {
+    return c.json({ error: bufferOrError.error }, bufferOrError.status);
+  }
+
+  const extractor = new ExcelJsCatalogExtractor();
+  const preview = await extractor.previewGridFromBuffer(bufferOrError, 10, 10);
+  return c.json({ data: preview }, 200);
+});
+
 adminRoutes.post('/catalog/extract', async (c) => {
   const bufferOrError = await extractExcelBuffer(c);
   if ('error' in bufferOrError) {
@@ -42,7 +62,8 @@ adminRoutes.post('/catalog/extract', async (c) => {
   }
 
   const { extractCatalogQuery } = c.get('container');
-  const extractionResult = await extractCatalogQuery.execute(bufferOrError);
+  const mapping = await readExcelColumnMapping(c.env);
+  const extractionResult = await extractCatalogQuery.execute(bufferOrError, mapping);
 
   return c.json({ data: extractionResult }, 200);
 });
@@ -54,7 +75,8 @@ adminRoutes.post('/catalog/classify-preview', async (c) => {
   }
 
   const { extractCatalogQuery, aiHardwareExtractor } = c.get('container');
-  const extractionResult = await extractCatalogQuery.execute(bufferOrError);
+  const mapping = await readExcelColumnMapping(c.env);
+  const extractionResult = await extractCatalogQuery.execute(bufferOrError, mapping);
 
   // Take a representative sample from builder categories (up to 15 items)
   const sampleItems = extractionResult.items.slice(0, 15);
@@ -76,7 +98,8 @@ adminRoutes.post('/catalog/analyze-excel', async (c) => {
   }
 
   const { analyzeCatalogExcelCommand } = c.get('container');
-  const analysisResult = await analyzeCatalogExcelCommand.execute(bufferOrError);
+  const mapping = await readExcelColumnMapping(c.env);
+  const analysisResult = await analyzeCatalogExcelCommand.execute(bufferOrError, mapping);
 
   return c.json({ data: analysisResult }, 200);
 });
@@ -100,7 +123,8 @@ adminRoutes.post('/catalog/import-excel', async (c) => {
   }
 
   const { importCatalogExcelCommand } = c.get('container');
-  const summary = await importCatalogExcelCommand.execute(bufferOrError);
+  const mapping = await readExcelColumnMapping(c.env);
+  const summary = await importCatalogExcelCommand.execute(bufferOrError, mapping);
 
   return c.json({ data: summary }, 200);
 });
@@ -113,6 +137,32 @@ adminRoutes.get('/catalog/components', async (c) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Error al obtener el catálogo administrativo.';
     return c.json({ error: message }, 500);
+  }
+});
+
+adminRoutes.post('/catalog/suggest-specs', async (c) => {
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = SuggestSpecsRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json(
+      { error: parsed.error.issues[0]?.message ?? 'Faltan datos del producto para sugerir especificaciones.' },
+      400,
+    );
+  }
+
+  try {
+    const activeGeminiKey = await resolveEffectiveGeminiApiKey(c.env);
+    const suggestion = await suggestProductSpecsWithAi({
+      apiKey: activeGeminiKey,
+      request: parsed.data,
+    });
+    return c.json({ data: suggestion }, 200);
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : 'No pudimos generar las especificaciones en este momento.';
+    return c.json({ error: message }, 502);
   }
 });
 
