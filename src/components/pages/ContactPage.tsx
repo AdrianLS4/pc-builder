@@ -1,16 +1,30 @@
 import React, { useState } from 'react';
-import { ActivePage, BuildConfiguration } from '../../types/pcBuilder';
+import { ActivePage, BuildConfiguration, ComponentCategory } from '../../types/pcBuilder';
 import { soundEffects } from '../../utils/soundEffects';
+import { getActiveSellerWhatsappNumber } from '../../utils/whatsappShare';
 
 interface ContactPageProps {
   onNavigate: (page: ActivePage) => void;
   build: BuildConfiguration;
   context?: 'store' | 'builder';
+  contactEmail?: string;
 }
+
+const BUILD_SLOT_LABELS: Record<ComponentCategory, string> = {
+  cpu: 'Procesador',
+  motherboard: 'Placa Madre',
+  ram: 'Memoria RAM',
+  gpu: 'Tarjeta Gráfica',
+  storage: 'Almacenamiento',
+  cooler: 'Refrigeración',
+  psu: 'Fuente de Poder',
+  case: 'Gabinete',
+};
 
 export const ContactPage: React.FC<ContactPageProps> = ({
   build,
   context = 'builder',
+  contactEmail = 'mundo.ire@gmail.com',
 }) => {
   const isStore = context === 'store';
   const [name, setName] = useState('');
@@ -21,14 +35,61 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   const [message, setMessage] = useState('');
   const [attachCurrentBuild, setAttachCurrentBuild] = useState(true);
   const [submitted, setSubmitted] = useState(false);
+  const [lastMailtoUrl, setLastMailtoUrl] = useState<string>('');
+  const [lastWhatsappUrl, setLastWhatsappUrl] = useState<string>('');
   const [faqOpenIndex, setFaqOpenIndex] = useState<number | null>(null);
 
   const installedCount = Object.values(build).filter(Boolean).length;
 
+  const buildFormattedInquiry = () => {
+    const lines = [
+      `Hola Mundo IRE, les escribo desde el formulario de contacto:`,
+      '',
+      `Nombre: ${name.trim()}`,
+      `Correo: ${email.trim()}`,
+      `Motivo: ${subject}`,
+      '',
+      `Mensaje:`,
+      message.trim(),
+    ];
+
+    if (!isStore && attachCurrentBuild && installedCount > 0) {
+      const slots = (Object.keys(BUILD_SLOT_LABELS) as ComponentCategory[])
+        .map((cat) => {
+          const item = build[cat];
+          if (!item) return null;
+          return `• ${BUILD_SLOT_LABELS[cat]}: ${item.name} ($${item.priceUSD})`;
+        })
+        .filter((line): line is string => Boolean(line));
+
+      const total = Object.values(build).reduce((acc, c) => acc + (c?.priceUSD ?? 0), 0);
+      if (slots.length > 0) {
+        lines.push('', 'Ensamble adjunto:', ...slots, `Total estimado: $${total.toFixed(2)} USD`);
+      }
+    }
+
+    return lines.join('\n');
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const body = buildFormattedInquiry();
+    const fullSubject = `[Mundo IRE] ${subject} — ${name.trim()}`;
+    const mailtoUrl = `mailto:${encodeURIComponent(contactEmail)}?subject=${encodeURIComponent(
+      fullSubject,
+    )}&body=${encodeURIComponent(body)}`;
+    const waUrl = `https://wa.me/${getActiveSellerWhatsappNumber()}?text=${encodeURIComponent(
+      body,
+    )}`;
+
+    setLastMailtoUrl(mailtoUrl);
+    setLastWhatsappUrl(waUrl);
     setSubmitted(true);
     soundEffects.playSuccessChime();
+
+    if (typeof window !== 'undefined') {
+      window.location.href = mailtoUrl;
+    }
   };
 
   const contactFaqs = isStore
@@ -113,10 +174,10 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                   Correo directo
                 </span>
                 <a
-                  href="mailto:mundo.ire@gmail.com"
+                  href={`mailto:${contactEmail}`}
                   className="text-sm font-semibold text-[#111111] hover:underline break-all"
                 >
-                  mundo.ire@gmail.com
+                  {contactEmail}
                 </a>
               </div>
             </div>
@@ -129,24 +190,44 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                   </svg>
                 </div>
                 <h3 className="text-2xl font-semibold text-[#111111]">
-                  ¡Mensaje enviado!
+                  ¡Tu correo está listo para enviar!
                 </h3>
                 <p className="text-sm text-[#5c645a] max-w-sm mx-auto">
-                  Gracias, <span className="text-[#111111] font-semibold">{name}</span>. Te responderemos a{' '}
-                  <span className="font-medium text-[#111111]">{email}</span> a la brevedad.
+                  Abrimos tu app de correo con todo prellenado hacia{' '}
+                  <span className="font-medium text-[#111111]">{contactEmail}</span>. Si no se abrió, usá los botones de abajo.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSubmitted(false);
-                    setName('');
-                    setEmail('');
-                    setMessage('');
-                  }}
-                  className="mt-2 px-6 py-2.5 rounded-full bg-[#111111] text-white text-xs font-semibold hover:bg-[#c5e964] hover:text-[#17200b] transition-colors cursor-pointer"
-                >
-                  Enviar otra consulta
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                  {lastMailtoUrl && (
+                    <a
+                      href={lastMailtoUrl}
+                      className="px-5 py-2.5 rounded-full bg-[#111111] text-white text-xs font-semibold hover:bg-[#c5e964] hover:text-[#17200b] transition-colors"
+                    >
+                      Abrir correo de nuevo
+                    </a>
+                  )}
+                  {lastWhatsappUrl && (
+                    <a
+                      href={lastWhatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-5 py-2.5 rounded-full border border-[#d6dbd4] bg-white text-[#111111] text-xs font-semibold hover:border-[#111111] transition-colors"
+                    >
+                      Enviar por WhatsApp
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSubmitted(false);
+                      setName('');
+                      setEmail('');
+                      setMessage('');
+                    }}
+                    className="px-5 py-2.5 rounded-full text-xs text-[#666f64] hover:text-[#111111] cursor-pointer"
+                  >
+                    Nueva consulta
+                  </button>
+                </div>
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">
@@ -282,10 +363,10 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                     Correo Electrónico Directo
                   </span>
                   <a
-                    href="mailto:mundo.ire@gmail.com"
+                    href={`mailto:${contactEmail}`}
                     className="text-sm font-medium text-[#fafafa] hover:text-[#3ecf8e] transition-colors break-all"
                   >
-                    mundo.ire@gmail.com
+                    {contactEmail}
                   </a>
                 </div>
               </div>
@@ -299,22 +380,43 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                   </svg>
                 </div>
                 <h3 className="text-2xl font-normal text-[#fafafa]">
-                  ¡Mensaje Enviado con Éxito!
+                  ¡Tu correo está listo para enviar!
                 </h3>
                 <p className="text-xs sm:text-sm text-[#b4b4b4] max-w-sm mx-auto">
-                  Gracias por comunicarte, <span className="text-[#fafafa] font-medium">{name}</span>. Un especialista en ensambles revisará tu consulta y te responderá a <span className="text-[#3ecf8e]">{email}</span> a la brevedad.
+                  Abrimos tu app de correo con el mensaje prellenado para{' '}
+                  <span className="text-[#3ecf8e] font-medium">{contactEmail}</span>. Si no se abrió, usá los botones de abajo.
                 </p>
-                <button
-                  onClick={() => {
-                    setSubmitted(false);
-                    setName('');
-                    setEmail('');
-                    setMessage('');
-                  }}
-                  className="px-5 py-2 bg-[#242424] hover:bg-[#2e2e2e] text-xs text-[#fafafa] rounded-full border border-[#393939] transition-colors cursor-pointer mt-4"
-                >
-                  Enviar otra consulta
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                  {lastMailtoUrl && (
+                    <a
+                      href={lastMailtoUrl}
+                      className="px-5 py-2 bg-[#3ecf8e] hover:bg-[#3ecf8e]/90 text-xs font-semibold text-[#121212] rounded-full transition-colors"
+                    >
+                      Abrir correo de nuevo
+                    </a>
+                  )}
+                  {lastWhatsappUrl && (
+                    <a
+                      href={lastWhatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-5 py-2 bg-[#242424] hover:bg-[#2e2e2e] text-xs text-[#fafafa] rounded-full border border-[#393939] transition-colors"
+                    >
+                      Enviar por WhatsApp
+                    </a>
+                  )}
+                  <button
+                    onClick={() => {
+                      setSubmitted(false);
+                      setName('');
+                      setEmail('');
+                      setMessage('');
+                    }}
+                    className="px-4 py-2 text-xs text-[#9aa69a] hover:text-white transition-colors cursor-pointer"
+                  >
+                    Nueva consulta
+                  </button>
+                </div>
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">

@@ -634,12 +634,14 @@ export default function App() {
             onNavigate={handleNavigate}
             build={build}
             context={contactOrigin}
+            contactEmail={siteSettings.contactEmail}
           />
         )}
 
         {(activePage === 'privacy' || activePage === 'terms' || activePage === 'cookies') && (
           <LegalPage
             section={activePage}
+            contactEmail={siteSettings.contactEmail}
             onNavigate={handleNavigate}
             onOpenCookieSettings={() => setIsCookieBannerOpen(true)}
           />

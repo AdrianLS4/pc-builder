@@ -22,11 +22,13 @@ export interface SocialLinkItem {
 
 export interface PublicSiteSettings {
   whatsappPhone: string;
+  contactEmail: string;
   socialLinks: SocialLinkItem[];
   updatedAt?: string | null;
 }
 
 export const DEFAULT_WHATSAPP_PHONE = '584241734756';
+export const DEFAULT_CONTACT_EMAIL = 'mundo.ire@gmail.com';
 
 export interface ExcelColumnMappingSettings {
   mode: 'auto' | 'manual';
@@ -114,6 +116,12 @@ export const UpdatePublicSettingsSchema = z.object({
       (digits) => digits.length >= 8 && digits.length <= 15,
       'Ingresá entre 8 y 15 dígitos con código de país',
     ),
+  contactEmail: z
+    .string()
+    .trim()
+    .email('Ingresá un correo válido')
+    .max(160)
+    .optional(),
   socialLinks: z.array(SocialLinkSchema).max(10, 'Máximo 10 redes sociales'),
 });
 

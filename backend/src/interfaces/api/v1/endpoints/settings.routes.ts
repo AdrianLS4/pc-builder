@@ -8,6 +8,7 @@ import {
 } from '../../../../core/security/secret-crypto.ts';
 import type { AppEnv } from '../../middlewares/auth.middleware.ts';
 import {
+  DEFAULT_CONTACT_EMAIL,
   DEFAULT_EXCEL_COLUMN_MAPPING,
   DEFAULT_SOCIAL_LINKS,
   DEFAULT_WHATSAPP_PHONE,
@@ -74,13 +75,14 @@ async function readPublicSiteSettings(
     const supabase = createSupabaseClient(env, false);
     const { data, error } = await supabase
       .from('site_settings')
-      .select('whatsapp_phone, social_links, updated_at')
+      .select('whatsapp_phone, contact_email, social_links, updated_at')
       .eq('id', 'default')
       .maybeSingle();
 
     if (error || !data) {
       return {
         whatsappPhone: DEFAULT_WHATSAPP_PHONE,
+        contactEmail: DEFAULT_CONTACT_EMAIL,
         socialLinks: DEFAULT_SOCIAL_LINKS,
         updatedAt: null,
       };
@@ -98,14 +100,21 @@ async function readPublicSiteSettings(
         ? data.whatsapp_phone.trim()
         : DEFAULT_WHATSAPP_PHONE;
 
+    const email =
+      typeof data.contact_email === 'string' && data.contact_email.includes('@')
+        ? data.contact_email.trim()
+        : DEFAULT_CONTACT_EMAIL;
+
     return {
       whatsappPhone: phone,
+      contactEmail: email,
       socialLinks: parsedLinks,
       updatedAt: (data.updated_at as string | null) ?? null,
     };
   } catch {
     return {
       whatsappPhone: DEFAULT_WHATSAPP_PHONE,
+      contactEmail: DEFAULT_CONTACT_EMAIL,
       socialLinks: DEFAULT_SOCIAL_LINKS,
       updatedAt: null,
     };
@@ -267,10 +276,12 @@ adminSettingsRoutes.patch('/public', async (c) => {
   const supabase = createSupabaseClient(c.env, true);
   const nowIso = new Date().toISOString();
 
+  const emailToSave = parsed.data.contactEmail ?? DEFAULT_CONTACT_EMAIL;
   const { error } = await supabase.from('site_settings').upsert(
     {
       id: 'default',
       whatsapp_phone: parsed.data.whatsappPhone,
+      ...(parsed.data.contactEmail ? { contact_email: parsed.data.contactEmail } : {}),
       social_links: parsed.data.socialLinks,
       updated_by: principal?.email ?? principal?.userId ?? 'admin',
       updated_at: nowIso,
@@ -281,7 +292,7 @@ adminSettingsRoutes.patch('/public', async (c) => {
   if (error) {
     return c.json(
       {
-        error: `No se pudo guardar la configuración (verificá que la migración 0005 esté aplicada): ${error.message}`,
+        error: `No se pudo guardar la configuración (verificá que la migración esté aplicada): ${error.message}`,
       },
       500,
     );
@@ -291,6 +302,7 @@ adminSettingsRoutes.patch('/public', async (c) => {
     {
       data: {
         whatsappPhone: parsed.data.whatsappPhone,
+        contactEmail: emailToSave,
         socialLinks: parsed.data.socialLinks,
         updatedAt: nowIso,
       },

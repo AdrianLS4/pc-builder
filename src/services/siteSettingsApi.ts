@@ -19,6 +19,7 @@ export interface SocialLinkItem {
 
 export interface PublicSiteSettings {
   whatsappPhone: string;
+  contactEmail: string;
   socialLinks: SocialLinkItem[];
   updatedAt?: string | null;
 }
@@ -60,6 +61,7 @@ export interface AdminSiteSettings extends PublicSiteSettings {
 
 export const DEFAULT_SITE_SETTINGS: PublicSiteSettings = {
   whatsappPhone: '584241734756',
+  contactEmail: 'mundo.ire@gmail.com',
   socialLinks: [
     {
       id: 'instagram-default',
@@ -96,6 +98,7 @@ export async function fetchPublicSiteSettings(): Promise<PublicSiteSettings> {
     if (!json.data) return DEFAULT_SITE_SETTINGS;
     return {
       whatsappPhone: json.data.whatsappPhone || DEFAULT_SITE_SETTINGS.whatsappPhone,
+      contactEmail: json.data.contactEmail || DEFAULT_SITE_SETTINGS.contactEmail,
       socialLinks: Array.isArray(json.data.socialLinks)
         ? json.data.socialLinks
         : DEFAULT_SITE_SETTINGS.socialLinks,
@@ -127,7 +130,7 @@ export async function fetchAdminSiteSettings(
 
 export async function updatePublicSiteSettings(
   accessToken: string,
-  payload: { whatsappPhone: string; socialLinks: SocialLinkItem[] },
+  payload: { whatsappPhone: string; contactEmail?: string; socialLinks: SocialLinkItem[] },
 ): Promise<PublicSiteSettings> {
   const res = await fetch(`${API_BASE_URL}/admin/settings/public`, {
     method: 'PATCH',

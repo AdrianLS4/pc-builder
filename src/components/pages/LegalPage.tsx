@@ -7,6 +7,7 @@ export type LegalSection = 'privacy' | 'terms' | 'cookies';
 
 interface LegalPageProps {
   section: LegalSection;
+  contactEmail?: string;
   onNavigate: (page: ActivePage) => void;
   onOpenCookieSettings: () => void;
 }
@@ -19,6 +20,7 @@ const LEGAL_TABS: { id: LegalSection; label: string; Icon: React.ComponentType<{
 
 export const LegalPage: React.FC<LegalPageProps> = ({
   section,
+  contactEmail = 'mundo.ire@gmail.com',
   onNavigate,
   onOpenCookieSettings,
 }) => {
@@ -104,8 +106,8 @@ export const LegalPage: React.FC<LegalPageProps> = ({
                 <h2 className="text-base font-semibold text-white">3. Terceros y conservación</h2>
                 <p>
                   No vendemos ni cedemos datos personales a terceros con fines publicitarios. Las configuraciones compartidas permanecen almacenadas para permitir el acceso mediante su enlace único, y podés solicitar la modificación o eliminación de datos asociados a una consulta escribiendo a{' '}
-                  <a href="mailto:soporte@rigbuilder3d.com" className="text-lime-300 hover:underline">
-                    soporte@rigbuilder3d.com
+                  <a href={`mailto:${contactEmail}`} className="text-lime-300 hover:underline">
+                    {contactEmail}
                   </a>
                   .
                 </p>

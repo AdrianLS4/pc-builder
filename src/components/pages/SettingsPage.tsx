@@ -126,6 +126,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   // Estado compartido de settings del backend
   const [whatsappPhone, setWhatsappPhone] = useState(siteSettings.whatsappPhone);
+  const [contactEmail, setContactEmail] = useState(siteSettings.contactEmail);
+  const [contactEmailError, setContactEmailError] = useState<string | null>(null);
   const [socialLinks, setSocialLinks] = useState<SocialLinkItem[]>(siteSettings.socialLinks);
   const [excelMapping, setExcelMapping] = useState<ExcelColumnMapping>(DEFAULT_EXCEL_MAPPING);
   const [aiKeyStatus, setAiKeyStatus] = useState<AdminAiKeyStatus>({
@@ -165,8 +167,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   useEffect(() => {
     setWhatsappPhone(siteSettings.whatsappPhone);
+    setContactEmail(siteSettings.contactEmail);
     setSocialLinks(siteSettings.socialLinks);
-  }, [siteSettings.whatsappPhone, siteSettings.socialLinks]);
+  }, [siteSettings.whatsappPhone, siteSettings.contactEmail, siteSettings.socialLinks]);
 
   useEffect(() => {
     if (!isAdmin || !session?.access_token) return;
@@ -176,6 +179,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       .then((data) => {
         if (!active) return;
         setWhatsappPhone(data.whatsappPhone);
+        setContactEmail(data.contactEmail);
         setSocialLinks(data.socialLinks);
         setAiKeyStatus(data.aiKey);
         if (data.excelMapping) setExcelMapping(data.excelMapping);
@@ -262,6 +266,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     try {
       const updated = await updatePublicSiteSettings(session.access_token, {
         whatsappPhone: digits,
+        contactEmail: contactEmail.trim() || DEFAULT_SITE_SETTINGS.contactEmail,
         socialLinks,
       });
       setWhatsappPhone(updated.whatsappPhone);
@@ -340,7 +345,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       if (err.label || err.url) nextErrors[item.id] = err;
     }
 
-    if (Object.keys(nextErrors).length > 0) {
+    const trimmedEmail = contactEmail.trim();
+    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail);
+    if (!emailValid) {
+      setContactEmailError('Ingresá un correo válido');
+    } else {
+      setContactEmailError(null);
+    }
+
+    if (Object.keys(nextErrors).length > 0 || !emailValid) {
       setSocialErrors(nextErrors);
       triggerBong();
       return;
@@ -348,6 +361,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
     if (!session?.access_token) return;
     setSocialErrors({});
+    setContactEmailError(null);
     setIsSavingSocials(true);
 
     try {
@@ -359,16 +373,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       const digits = sanitizeWhatsappDigits(whatsappPhone) || DEFAULT_SITE_SETTINGS.whatsappPhone;
       const updated = await updatePublicSiteSettings(session.access_token, {
         whatsappPhone: digits,
+        contactEmail: trimmedEmail,
         socialLinks: cleanedLinks,
       });
+      setContactEmail(updated.contactEmail);
       setSocialLinks(updated.socialLinks);
       onSiteSettingsUpdated?.(updated);
       soundEffects.playSuccessChime();
       notify({
         role: 'settings',
         variant: 'success',
-        title: 'Redes sociales guardadas',
-        description: `${updated.socialLinks.length} enlaces visibles en el pie de página.`,
+        title: 'Redes y correo guardados',
+        description: `Correo activo: ${updated.contactEmail}`,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error al guardar';
@@ -661,6 +677,30 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     Agregar red
                   </button>
                 </div>
+
+                <BongBox
+                  hasError={Boolean(contactEmailError)}
+                  pulse={pulse}
+                  className="rounded-xl border border-[#262626] bg-[#111]/80 p-4 space-y-2"
+                >
+                  <label className="block text-xs font-medium text-[#d4ddd0]">
+                    Correo de contacto público *
+                  </label>
+                  <p className="text-[11px] text-[#7f8a7e]">
+                    Se muestra en la página de Contacto, avisos legales y recibe las consultas del formulario.
+                  </p>
+                  <input
+                    type="email"
+                    value={contactEmail}
+                    onChange={(e) => {
+                      setContactEmail(e.target.value);
+                      if (contactEmailError) setContactEmailError(null);
+                    }}
+                    placeholder="Ej. mundo.ire@gmail.com"
+                    className={`${inputBase} font-mono ${getBorder(Boolean(contactEmailError))}`}
+                  />
+                  <SettingsFieldError message={contactEmailError ?? undefined} />
+                </BongBox>
 
                 <div className="space-y-3">
                   {socialLinks.length === 0 ? (
